@@ -42,6 +42,7 @@
 | `just worktree -o <worktree-name>` | 打开已有 worktree；名称接受分支全名、分支最后一段、PRD slug、PRD 文件名（可带 `.md`）与 `tasks/pending/....md` 路径，歧义时报错列候选、未命中时列可用 worktree |
 | `just worktree --prune [--dry-run\|--yes\|--force] [--base <branch>]` | 清理已并入 base 的分支及 worktree，也清理提交可从远端跟踪引用到达的本地别名；默认列计划并确认一次，gone 且无远端副本的独有提交需 `--force` |
 | `just test` | 运行本地测试；根 `justfile` 默认带 `--core-tier`，只跑核心档（名单 ∪ 改动与映射到的测试），全量用 `just test all` |
+| `just ci-local [--all-frontends] [--base-ref <ref>]` | 运行本地 CI 预检（对齐 `.github/workflows/ci.yml` 的 `uv lock --check`、Alembic 单 head、后端 1000 行硬限制、i18n 文案 key 校验，以及按改动筛选的前端 `typecheck` / 非浏览器 `test` / `build`）；也是 `.kedacode.toml` 提交前默认门禁之一 |
 | `just test all` | 全量测试（`-m ''`，含 slow / real_api / redis） |
 | `just test-changed` | 只跑与当前工作区改动相关的测试（不设预算、不写提交标记）；用于验掉 `just test` 结尾点名没跑的相关文件 |
 | `just test-core-refresh [--dry-run\|--budget <秒>]` | 按实测耗时重算 `tests/core_set.txt` 与 `.test_durations.json`（会跑一次全量本地档），生成物需一并提交 |
@@ -129,7 +130,7 @@ gh api repos/<owner>/<repo>/check-runs/<job-id>/annotations --jq '.[].message'
 
 仓库根目录下的 `just` 入口被拆分为两层，分别由模板上游和派生项目自己拥有：
 
-- `justfile.shared`：模板上游维护的共享 recipe 集合，由 `just sync-template` 同步。所有项目无关的脚手架命令（`sync`、`lint`、`test`、`docs-serve`、`clean`、`release`、`check`、`codex-notify`、`staged_changes`、`worktree`、`implement`、`sync-template`、`e2e`、`e2e-install`、`export-env-encrypted` 以及内部 `_check-completion`）都在这里。**不要手改这个文件**——改了下次 `just sync-template` 会提示覆盖。
+- `justfile.shared`：模板上游维护的共享 recipe 集合，由 `just sync-template` 同步。所有项目无关的脚手架命令（`sync`、`lint`、`test`、`ci-local`、`docs-serve`、`clean`、`release`、`check`、`codex-notify`、`staged_changes`、`worktree`、`implement`、`sync-template`、`e2e`、`e2e-install`、`export-env-encrypted` 以及内部 `_check-completion`）都在这里。**不要手改这个文件**——改了下次 `just sync-template` 会提示覆盖。
 - `justfile`：项目私有入口，第一行启用 `set allow-duplicate-recipes` 后通过 `import 'justfile.shared'` 引入共享层，之后只保留与项目结构耦合、仅模板维护者使用，或会触达本机 AI 工具目录的 recipe：`default`、`run`、`down`、`frontend`、`ops`、`sync-local-skills`、`copy`。派生项目可以自由增删此文件中的 recipe，`just sync-template` 默认会跳过它。
 - 注意上述 recipe 清单描述的是**模板仓自身**的 justfile。`just copy` 会把 `copy` 段（含其后的 `e2e-evidence`、`bench-test`）从派生项目的 justfile 剥掉——只有模板维护者需要派生新项目，因此派生项目的 justfile 不以 `copy` recipe 结尾是预期状态，守卫测试 `test_runtime_port_state` 对 copy 相关断言按段落是否存在条件执行。
 

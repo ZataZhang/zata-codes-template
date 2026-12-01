@@ -84,7 +84,8 @@ inactivity_timeout_seconds = 1200
 # 提交前自动运行的验证命令；任一命令失败会进入 recovery
 verification_commands = [
     "git diff --check",
-    "uv run mkdocs build",
+    "just ci-local",
+    "uv run mkdocs build --strict",
     "just test",
 ]
 # git add 后、git commit 前额外运行的 pre-commit 命令；失败转 Fix Agent

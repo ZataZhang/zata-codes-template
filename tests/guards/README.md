@@ -61,6 +61,7 @@ AI 代理默认不会设置该变量，因此会被 hook 拦下——这是"指�
 | `shared/prd_checklist_scope_cases.py` | **测试辅助数据，非测试文件**（pytest 不收集）：清单作用域的用例表，上一行的 hook 守卫测试与 `test_prd_skill_checker.py` 共用这一份，保证 hook 与 skill 契约解析按同一张表读 |
 | `shared/test_check_prd_evidence.py` | PRD 证据门禁（`scripts/shared/just/check_prd_evidence.sh`）：证据目录里的静态图必须在证据报告里用 `![](…)` 就地嵌入（`open` 命令不算呈递），失败要点名漏嵌文件；无报告、无图片、录屏均不得误伤 |
 | `shared/test_check_test_budget.py` | 全量档成本棘轮脚本（`scripts/shared/testing/check_test_budget.py`）：条数上限在任何环境强制、墙钟上限只在 `--enforce-seconds` 时强制、恰好等于上限不算超限、缺报告以退出码 2 终止、判定写入 step summary |
+| `shared/test_ci_local.py` | 本地 CI 预检脚本（`scripts/shared/testing/ci_local.py`）与 `justfile.shared` 的 `ci-local` 入口：按改动筛选前端目录、跳过浏览器单测、校验 Alembic 单 head、加载 `process_guard.sh` |
 | `shared/test_test_tiers.py` | 本地核心档选集脚本（`scripts/shared/testing/test_tiers.py`）：什么算改动、改动按层映射到哪些测试、补跑预算切分、未计时文件的估算、钉住文件先占预算、refresh 头部记录实际预算 |
 | `shared/test_check_schema_conventions.py` | schema convention hook（`hooks/shared/check_schema_conventions.py`）：迁移脚本命名校验、分隔符与 revision 一致性 |
 | `shared/test_duplication_check_utils.py` | duplication-check 共享 git helper（`hooks/shared/duplication_check_utils.py`） |
