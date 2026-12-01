@@ -827,6 +827,29 @@ def test_ignored_files_are_opt_in_and_stay_out_of_the_changes_view(
     )
 
 
+def test_unstaged_deleted_tracked_file_is_omitted_from_tree_but_kept_in_changes(
+    running_view_server: RunningViewServer,
+) -> None:
+    """工作区已删除但尚未暂存的受控文件不得继续出现在文件树里，改动视图仍应保留删除记录。"""
+    deleted_file = running_view_server.repository_root / "scripts" / "build" / "tool.py"
+    deleted_file.unlink()
+
+    tree_status, tree_body = running_view_server.request("/api/tree")
+    assert tree_status == 200
+    assert "scripts/build/tool.py" not in set(tree_body["paths"])
+
+    changes_status, changes_body = running_view_server.request("/api/changes")
+    assert changes_status == 200
+    unstaged_deleted_paths = {
+        changed_file["path"]
+        for changed_section in changes_body["sections"]
+        if changed_section["section"] == "unstaged"
+        for changed_file in changed_section["files"]
+        if changed_file["status"] == "D"
+    }
+    assert "scripts/build/tool.py" in unstaged_deleted_paths
+
+
 def test_oversize_and_binary_files_are_marked_not_rendered(
     running_view_server: RunningViewServer,
 ) -> None:

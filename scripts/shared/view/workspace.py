@@ -342,6 +342,9 @@ def collect_viewable_file_paths(repository_root: Path) -> list[str]:
     只作用在**未跟踪**文件上，挡的是派生项目忘了把依赖目录写进 ``.gitignore`` 时把整棵
     依赖树搬进文件树。
 
+    工作区已删除但尚未暂存的受控文件（``git ls-files --deleted``）需从结果中扣除：
+    ``--cached`` 只看索引，不扣掉已删路径会让文件树继续展示磁盘上已经不存在的幽灵文件。
+
     Args:
         repository_root (Path): 仓库根绝对路径。
 
@@ -353,7 +356,14 @@ def collect_viewable_file_paths(repository_root: Path) -> list[str]:
         for candidate_path in _run_git(repository_root, "ls-files", "-z", "--cached").split("\0")
         if candidate_path
     }
-    return sorted(tracked_paths | set(_collect_untracked_file_paths(repository_root)))
+    deleted_paths = {
+        candidate_path
+        for candidate_path in _run_git(repository_root, "ls-files", "-z", "--deleted").split("\0")
+        if candidate_path
+    }
+    return sorted(
+        (tracked_paths - deleted_paths) | set(_collect_untracked_file_paths(repository_root))
+    )
 
 
 def _collect_untracked_file_paths(repository_root: Path) -> list[str]:
