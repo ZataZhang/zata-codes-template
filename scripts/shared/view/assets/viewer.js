@@ -2747,7 +2747,7 @@
 
   /**
    * 渲染逐行 diff。
-   * @param {Array<{kind: string, old_no: number|null, new_no: number|null, text: string}>} diffRows 逐行改动。
+   * @param {Array<{kind: string, old_no: number|null, new_no: number|null, text: string, inline_html?: string}>} diffRows 逐行改动。
    */
   function renderDiffRows(diffRows) {
     elements.viewerBody.replaceChildren(buildDiffRowsNode(diffRows));
@@ -2755,7 +2755,7 @@
 
   /**
    * 创建逐行 diff 节点，供改动视图和提交详情共用。
-   * @param {Array<{kind: string, old_no: number|null, new_no: number|null, text: string}>} diffRows 逐行改动。
+   * @param {Array<{kind: string, old_no: number|null, new_no: number|null, text: string, inline_html?: string}>} diffRows 逐行改动。
    * @returns {HTMLDivElement} 逐行 diff 容器。
    */
   function buildDiffRowsNode(diffRows) {
@@ -2780,7 +2780,12 @@
       lineNumberNode.append(oldLineNumberNode, lineNumberDividerNode, newLineNumberNode);
       const sourceNode = document.createElement("span");
       sourceNode.className = "src";
-      sourceNode.textContent = diffRow.text;
+      if (diffRow.inline_html) {
+        // 服务端先转义仓库文本，再用固定的 span 标记差异。
+        sourceNode.innerHTML = diffRow.inline_html;
+      } else {
+        sourceNode.textContent = diffRow.text;
+      }
       rowNode.append(lineNumberNode, sourceNode);
       codeFragment.append(rowNode);
     }

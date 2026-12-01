@@ -34,6 +34,7 @@ from feature_navigation import (
 )
 from feature_navigation_assets import FEATURE_SCRIPT, FEATURE_STYLE
 from file_tree_assets import TREE_SCRIPT, TREE_STYLE
+from inline_diff import highlight_changed_lines
 
 DIFF_GIT_HEADER = "diff --git "
 #: ``git diff`` 在新增/删除的文件上用 ``/dev/null`` 表示缺失的那一侧。
@@ -615,7 +616,9 @@ def esc(text: str) -> str:
     return html.escape(text, quote=True)
 
 
-def render_line(line: str, *, old_show: str = "", new_show: str = "", anchor: str = "") -> str:
+def render_line(
+    line: str, *, line_numbers: tuple[str, str] = ("", ""), anchor: str = "", inline_html: str = ""
+) -> str:
     """渲染单行 diff：新旧行号双列 + 按增/删/上下文/元信息着色。
 
     行号口径与 ``git diff`` 的 hunk 头一致：增行只显示新侧行号、删行只显示旧侧
@@ -623,10 +626,10 @@ def render_line(line: str, *, old_show: str = "", new_show: str = "", anchor: st
 
     Args:
         line (str): 带 ``+`` / ``-`` / 空格前缀的原始 diff 行。
-        old_show (str): 旧侧行号文本;删行与上下文行有值。
-        new_show (str): 新侧行号文本;增行与上下文行有值。
+        line_numbers (tuple[str, str]): 旧侧与新侧行号文本，缺失的一侧为空字符串。
         anchor (str): 可选的行级锚点 id(``f<文件序号>-l<新侧行号>``),供 ``file:line``
             跳转精准落到这一行;删行无新侧行号,不设锚点。
+        inline_html (str): 已转义并带行内高亮标记的正文。
     """
     if line.startswith("+"):
         css_class, body = "add", line[1:]
@@ -639,11 +642,12 @@ def render_line(line: str, *, old_show: str = "", new_show: str = "", anchor: st
     else:
         # 无前缀的正文（meta-only 块里的 "new file mode" 等元信息行）原样保留。
         css_class, body = "ctx", line
+    old_show, new_show = line_numbers
     anchor_attribute = f' id="{anchor}"' if anchor else ""
     return (
         f'<div class="line {css_class}"{anchor_attribute}>'
         f'<span class="lineno"><span>{old_show}</span><em></em><span>{new_show}</span></span>'
-        f'<span class="txt">{esc(body) or "&nbsp;"}</span></div>'
+        f'<span class="txt">{inline_html or esc(body) or "&nbsp;"}</span></div>'
     )
 
 
@@ -685,13 +689,6 @@ def anchorable_line_numbers(file_entry: dict[str, Any]) -> set[int]:
     return numbers
 
 
-def _render_numbered_row(file_index: int, numbered_row: tuple[str, str, str]) -> str:
-    """渲染一行已编号的 diff 行，新侧行号拿得到就带行锚点。"""
-    line, old_show, new_show = numbered_row
-    anchor = f"f{file_index}-l{new_show}" if new_show else ""
-    return render_line(line, old_show=old_show, new_show=new_show, anchor=anchor)
-
-
 def _focus_label_for_row(
     numbered_row: tuple[str, str, str], focus_ranges: Sequence[FocusRange]
 ) -> str | None:
@@ -711,17 +708,17 @@ def _focus_label_for_row(
 
 
 def _render_folded_run(
-    file_index: int, numbered_rows: Sequence[tuple[str, str, str]], run_start: int, run_end: int
+    numbered_rows: Sequence[tuple[str, str, str]],
+    rendered_rows: Sequence[str],
+    run_start: int,
+    run_end: int,
 ) -> str:
     """渲染一段未聚焦行：够长就折成一行占位，够短就直接显示。
 
     占位行写明折叠了多少行、行号区间，点开即见原文——折叠只改默认可见性，不删内容。
     """
     run_length = run_end - run_start
-    rows_html = "".join(
-        _render_numbered_row(file_index, numbered_row)
-        for numbered_row in numbered_rows[run_start:run_end]
-    )
+    rows_html = "".join(rendered_rows[run_start:run_end])
     if run_length < MIN_FOLD_RUN_LINES:
         return rows_html
     first_line = numbered_rows[run_start][2] or numbered_rows[run_start][1]
@@ -753,8 +750,18 @@ def render_hunk_rows(
         供 ``file:line`` 跳转精准落到这一行。
     """
     numbered_rows = list(iter_hunk_numbered_lines(hunk))
+    inline_by_index = highlight_changed_lines(hunk["lines"])
+    rendered_rows = [
+        render_line(
+            line,
+            line_numbers=(old_show, new_show),
+            anchor=f"f{file_index}-l{new_show}" if new_show else "",
+            inline_html=inline_by_index.get(row_index, ""),
+        )
+        for row_index, (line, old_show, new_show) in enumerate(numbered_rows)
+    ]
     if not focus_ranges or len(numbered_rows) < FOCUS_MIN_HUNK_LINES:
-        return "".join(_render_numbered_row(file_index, row) for row in numbered_rows)
+        return "".join(rendered_rows)
 
     blocks: list[str] = []
     row_index = 0
@@ -767,7 +774,7 @@ def render_hunk_rows(
                 _focus_label_for_row(numbered_rows[run_end], focus_ranges) is None
             ):
                 run_end += 1
-            blocks.append(_render_folded_run(file_index, numbered_rows, row_index, run_end))
+            blocks.append(_render_folded_run(numbered_rows, rendered_rows, row_index, run_end))
             row_index = run_end
             active_label = None
             continue
@@ -775,7 +782,7 @@ def render_hunk_rows(
         if row_label and row_label != active_label:
             blocks.append(f'<div class="focus-caption">{esc(row_label)}</div>')
         active_label = row_label
-        blocks.append(_render_numbered_row(file_index, numbered_rows[row_index]))
+        blocks.append(rendered_rows[row_index])
         row_index += 1
     return "".join(blocks)
 
@@ -1362,6 +1369,8 @@ STYLE = """
   .line.add { background: var(--add); }
   .line.add .txt::before { color: var(--add-mark); content: '+'; margin-right: 6px; }
   .line.del { background: var(--del); }
+  .line.add .inline-change { background: oklch(0.72 0.14 152 / 42%); }
+  .line.del .inline-change { background: oklch(0.62 0.2 25 / 32%); }
   .line.del .txt::before { color: var(--del-mark); content: "\2212"; margin-right: 6px; }
   .line.ctx .txt::before { content: ' '; margin-right: 6px; }
   .line.meta .txt { color: var(--muted-foreground); }

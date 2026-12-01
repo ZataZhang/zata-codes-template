@@ -1,0 +1,1 @@
+../../../skills/git-diff-report/scripts/inline_diff.py

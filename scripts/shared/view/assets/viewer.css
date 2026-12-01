@@ -828,6 +828,8 @@ body.is-resizing-history, body.is-resizing-history * { cursor: col-resize !impor
 }
 .code .row.add { background: var(--add); }
 .code .row.del { background: var(--del); }
+.code.diff .row.add .inline-change { background: oklch(0.72 0.14 152 / 42%); }
+.code.diff .row.del .inline-change { background: oklch(0.62 0.2 25 / 32%); }
 .code .row.add .src::before { color: var(--add-mark); content: '+'; margin-right: 6px; }
 .code .row.del .src::before { color: var(--del-mark); content: '−'; margin-right: 6px; }
 .code .row.ctx .src::before { content: ' '; margin-right: 6px; }

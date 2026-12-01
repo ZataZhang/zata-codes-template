@@ -98,6 +98,7 @@ import filesystem
 import instance
 import rendering
 import revisions
+from inline_diff import highlight_changed_lines
 from workspace_read import (
     OUTSIDE_REPOSITORY_REFUSAL_MESSAGE,
     WorkspaceCommandError,
@@ -1581,6 +1582,14 @@ def _parse_unified_diff_rows(diff_text: str) -> _ParsedDiff:
             )
             old_line_number += 1
             new_line_number += 1
+    # 用完整的行序列保留上下文和 hunk 的配对边界。
+    row_prefixes = {"add": "+", "del": "-"}
+    diff_source_lines = [
+        row_prefixes.get(str(diff_row["kind"]), " ") + str(diff_row["text"])
+        for diff_row in diff_rows
+    ]
+    for row_index, inline_html in highlight_changed_lines(diff_source_lines).items():
+        diff_rows[row_index]["inline_html"] = inline_html
     return _ParsedDiff(rows=diff_rows, is_truncated=is_truncated, is_binary=is_binary)
 
 
