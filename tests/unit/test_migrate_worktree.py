@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from scripts.shared.worktree import migrate as migrate_worktree
-
 
 def test_worktree_migration_uses_local_database_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """工作树地址覆盖父进程地址，本地配置只传给迁移子进程。"""
+    from scripts.shared.worktree import migrate as migrate_worktree
+
     database_url = "mysql+pymysql://localhost/example_worktree"
     (tmp_path / ".env.local").write_text(
         f"DATABASE_URL={database_url}\nNACOS_SERVER_ADDR=http://nacos.invalid\n",
@@ -50,6 +50,8 @@ def test_worktree_migration_rejects_mismatched_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, database_path: str
 ) -> None:
     """库名不匹配时退出，连接地址不出现在诊断里。"""
+    from scripts.shared.worktree import migrate as migrate_worktree
+
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env.local").write_text(
         f"DATABASE_URL=mysql+pymysql://dev:example-password@localhost/{database_path}\n",
