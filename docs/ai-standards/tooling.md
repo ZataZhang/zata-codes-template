@@ -44,7 +44,7 @@
 | `just frontend-public dev` | 委托 `just run frontend-public`，读取当前 run-state 端口 |
 | `just down` | 按当前 Git worktree 保存的端口停止本地开发服务 |
 | `just copy <new-dir>` | 派生新项目；生成英文 `README.md` 和简体中文版 `README.zh.md`，随机分配三个互不重叠的端口避免多副本端口冲突，并根据新项目名自动生成独立 PostgreSQL 数据库 |
-| `just worktree <branch>` | 仅能从 Git primary worktree 创建；自动分配端口、创建专用 PostgreSQL 空库并执行迁移，开发与 E2E 共用该 Worktree 的数据库；没有 `just` 时按[PR 交付指南](../guides/ai-pr.md)使用 `git worktree add` |
+| `just worktree <branch>` | 仅能从 Git primary worktree 创建；自动分配端口；`.env.local` 声明了 PostgreSQL/MySQL `DATABASE_URL` 时创建专用空库并执行迁移（否则跳过），开发与 E2E 共用该 Worktree 的数据库；没有 `just` 时按[PR 交付指南](../guides/ai-pr.md)使用 `git worktree add` |
 | `just worktree -o <worktree-name>` | 打开已有 worktree；名称接受分支全名、分支最后一段、PRD slug、PRD 文件名（可带 `.md`）与 `tasks/pending/....md` 路径，歧义时报错列候选、未命中时列可用 worktree |
 | `just worktree --prune [--dry-run\|--yes\|--force] [--base <branch>]` | 清理已并入 base 的分支及 worktree，也清理提交可从远端跟踪引用到达的本地别名；默认列计划并确认一次，gone 且无远端副本的独有提交需 `--force` |
 | `just test` | 运行本地测试；根 `justfile` 默认带 `--core-tier`，只跑核心档（名单 ∪ 改动与映射到的测试），全量用 `just test all` |
@@ -247,7 +247,7 @@ view *args:
 `just worktree <branch>` 只能从 Git primary worktree 发起。创建时会复制必要环境配置，但会为目标 Worktree 重新派生唯一的 PostgreSQL 数据库名（包含分支标识和短哈希），改写**目标 Worktree** 的 `.env.local` 中 `DATABASE_URL`，然后由共享迁移入口校验目标库名，并在 Alembic 子进程中使用本地配置和该工作树的连接。复制来的 Nacos 地址仍供应用启动时使用。因此每个 Worktree 有独立的 `alembic_version` 和数据，开发服务与该 Worktree 的 E2E 测试共用这一个可丢弃的数据库。
 
 - 不复制主开发库或生产库的数据；初始状态是空库加当前迁移及应用 bootstrap seed。
-- `.env.local` 缺少 PostgreSQL `DATABASE_URL`，或创建数据库失败时，Worktree 创建会失败，避免静默回退到共享库。
+- 仅当目标 `.env.local` 声明了 PostgreSQL/MySQL `DATABASE_URL` 时才建专用库并迁移；此时创建数据库失败会让 Worktree 创建失败，避免静默回退到共享库。未声明（例如仅用 SQLite 保存运行数据的仓库）则没有共享库需要隔离，直接跳过建库与迁移并打印提示。
 - Worktree 删除时数据库默认保留，方便排查；需要清理时手动删除对应数据库。
 - 数据库隔离不解决 Alembic 源码迁移链并发：多个分支各自新增 migration 后，合并前仍必须 rebase 并运行 `uv run alembic heads`，确保仅有一个 head。
 
