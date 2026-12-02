@@ -84,6 +84,7 @@ import html
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -284,7 +285,8 @@ def _find_defunct_process_id() -> int:
     return defunct_process.pid
 
 
-def _build_fixture_repository(repository_root: Path) -> Path:
+@pytest.fixture(scope="module")
+def _repository_seed(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """建一个带真实提交、重命名、二进制与超限文件的小仓库。
 
     三个改动分区各有内容，且刻意造出两种边界：
@@ -309,7 +311,7 @@ def _build_fixture_repository(repository_root: Path) -> Path:
     重命名且改了内容、``docs/new-photo.png`` 未跟踪。四种形态各对应一条「旧侧该取哪一版」的
     判断，错一种就会在界面上把删除说成新增、或把重命名说成新增。
     """
-    repository_root.mkdir(parents=True, exist_ok=True)
+    repository_root = tmp_path_factory.mktemp("view-repository-seed")
     _run_git(repository_root, "init", "-b", "main")
     _run_git(repository_root, "config", "user.email", "guard@example.com")
     _run_git(repository_root, "config", "user.name", "guard-test")
@@ -397,9 +399,9 @@ def _build_fixture_repository(repository_root: Path) -> Path:
 
 
 @pytest.fixture
-def fixture_repository(tmp_path: Path) -> Path:
-    """提供一个带真实 git 状态的小仓库。"""
-    return _build_fixture_repository(tmp_path / "fixture-repo")
+def fixture_repository(_repository_seed: Path, tmp_path: Path) -> Path:
+    """连同 .git 复制整个样本，供每个用例独立修改工作区、索引与引用。"""
+    return shutil.copytree(_repository_seed, tmp_path / "fixture-repo", symlinks=True)
 
 
 #: 普通 ``mv`` 夹具里每个受控文件的行数。够长才让「改两行」远低于 git 的重命名判定阈值以上，
@@ -410,7 +412,7 @@ _PLAIN_MOVE_FILE_LINE_COUNT = 40
 def _build_plain_move_repository(repository_root: Path) -> Path:
     """建一个只造「普通 ``mv``」的小仓库。
 
-    刻意只放三种形态，且都不与 :func:`_build_fixture_repository` 共用——那边每加一个文件都会
+    刻意只放三种形态，且都不与 :func:`_repository_seed` 共用——那边每加一个文件都会
     牵动其余用例的集合断言，而这里要验的是「删除 + 未跟踪新文件」这一种配对：
 
     - ``tasks/pending/note.md`` 被普通 ``mv`` 到 ``tasks/archive/note.md`` 并改了两行：这是主
@@ -776,23 +778,35 @@ def test_source_is_served_verbatim_with_line_numbers(
         assert rendered_line_html.count("<span") == rendered_line_html.count("</span>")
 
 
-def test_tracked_files_win_over_directory_name_pruning(
+def test_tracked_build_file_follows_worktree_presence_and_reports_its_deletion(
     running_view_server: RunningViewServer,
 ) -> None:
-    """受控文件即使在名为 ``build`` 的目录下也必须出现在文件树里。
-
-    这条守的是一个真实踩过的坑：按目录名剪枝会把仓库里 ``scripts/build/`` 这类**源码**
-    整棵藏掉，而文件树看上去仍然"有内容"，没人会注意到少了什么。目录名剪枝只该作用在
-    未跟踪文件上；受控文件是「这不是构建产物」的权威信号。
-    """
+    """build 下的受控源码在文件树可见；删除后文件树移除它，改动列表保留未暂存删除。"""
+    tracked_build_path = "scripts/build/tool.py"
     status_code, response_body = running_view_server.request("/api/tree")
     assert status_code == 200
     tree_paths = set(response_body["paths"])
 
-    assert "scripts/build/tool.py" in tree_paths
+    assert tracked_build_path in tree_paths
     assert "src/module.py" in tree_paths
     # 未跟踪且未被忽略的依赖目录仍要挡在文件树外。
     assert not any(tree_path.startswith("node_modules/") for tree_path in tree_paths)
+
+    (running_view_server.repository_root / tracked_build_path).unlink()
+    tree_status, tree_body = running_view_server.request("/api/tree")
+    assert tree_status == 200
+    assert tracked_build_path not in tree_body["paths"]
+
+    changes_status, changes_body = running_view_server.request("/api/changes")
+    assert changes_status == 200
+    unstaged_deleted_paths = {
+        changed_file["path"]
+        for changed_section in changes_body["sections"]
+        if changed_section["section"] == "unstaged"
+        for changed_file in changed_section["files"]
+        if changed_file["status"] == "D"
+    }
+    assert tracked_build_path in unstaged_deleted_paths
 
 
 def test_ignored_files_are_opt_in_and_stay_out_of_the_changes_view(
@@ -825,29 +839,6 @@ def test_ignored_files_are_opt_in_and_stay_out_of_the_changes_view(
         for changed_section in changes_body["sections"]
         for changed_file in changed_section["files"]
     )
-
-
-def test_unstaged_deleted_tracked_file_is_omitted_from_tree_but_kept_in_changes(
-    running_view_server: RunningViewServer,
-) -> None:
-    """工作区已删除但尚未暂存的受控文件不得继续出现在文件树里，改动视图仍应保留删除记录。"""
-    deleted_file = running_view_server.repository_root / "scripts" / "build" / "tool.py"
-    deleted_file.unlink()
-
-    tree_status, tree_body = running_view_server.request("/api/tree")
-    assert tree_status == 200
-    assert "scripts/build/tool.py" not in set(tree_body["paths"])
-
-    changes_status, changes_body = running_view_server.request("/api/changes")
-    assert changes_status == 200
-    unstaged_deleted_paths = {
-        changed_file["path"]
-        for changed_section in changes_body["sections"]
-        if changed_section["section"] == "unstaged"
-        for changed_file in changed_section["files"]
-        if changed_file["status"] == "D"
-    }
-    assert "scripts/build/tool.py" in unstaged_deleted_paths
 
 
 def test_oversize_and_binary_files_are_marked_not_rendered(
