@@ -168,6 +168,8 @@ def open_worktree_viewer_payload(
         launch_process = subprocess.run(
             [
                 sys.executable,
+                "-X",
+                "utf8",
                 str(launch_script_path),
                 "--global",
                 "--no-open",

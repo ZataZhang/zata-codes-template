@@ -162,14 +162,15 @@ _view_script := _template_directory / "scripts/shared/view/launch.py"
 _view_python := if os_family() == "windows" { _template_directory / ".venv/Scripts/python.exe" } else { _template_directory / ".venv/bin/python" }
 _view_python_command := if path_exists(_view_python) == "true" { quote(_view_python) } else { "uv run --project " + quote(_template_directory) + " --no-sync python" }
 
+[positional-arguments]
 view *args:
-    cd "{{justfile_directory()}}" && exec {{_view_python_command}} -S "{{_view_script}}" {{args}}
+    cd {{quote(justfile_directory())}} && exec {{_view_python_command}} -X utf8 -S {{quote(_view_script)}} "$@"
 ```
 
 - `cd` 必须回到调用方项目根目录：共享入口按当前工作目录识别要操作的仓库。若切到模板目录，查看器就会误把模板自身当成目标。
 - 解释器和依赖使用模板仓库的环境；缺少现成 venv 时通过 `uv run --project` 选中模板项目。`-S` 是查看器为快速复用设计的入口优化，其他脚本只有在确认兼容时才照搬。
 - 这种相邻路径委托适合模板仓库与项目同时存在的本机工作区，优先用相对路径，不要写开发者专属绝对路径。项目需要脱离模板仓库独立运行时，应通过 `just sync-template` 同步脚本并从项目内调用本地副本。
-- 共享脚本负责功能与资源路径，项目 recipe 只负责启动上下文；参数继续通过 `{{args}}` 传给脚本。暂时不为单条委托再加生成器或额外的 Justfile 抽象。
+- 共享脚本负责功能与资源路径，项目 recipe 只负责启动上下文；通过 `"$@"` 逐个转发参数，保留路径中的空格。暂时不为单条委托再加生成器或额外的 Justfile 抽象。
 
 ## Run Port State
 
@@ -195,7 +196,8 @@ view *args:
 最多一次；`zview --no-fetch` / `just view --no-fetch` 可跳过。默认视图不等待网络；进入 Git Log
 会等正在进行的 fetch 完成，失败时明确提示并显示本地引用。
 
-`just view-install` 会把 `scripts/shared/view/zview` 链接到 `~/.local/bin/zview`。全局入口以
+`just view-install` 会把 `scripts/shared/view/zview` 链接到 `~/.local/bin/zview`（Windows 上改为
+生成转发到 `launch.py` 的 `~/.local/bin/zview.cmd`）。全局入口以
 目标目录作为工作区根：Git 子目录中的 Git 命令按该子树过滤；非 Git 目录走文件系统扫描，
 不在目标目录写入登记或日志。
 

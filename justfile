@@ -22,16 +22,18 @@ import 'justfile.shared'
 # `scripts/shared/view/` 也已从同步面摘出（派生项目用全局 `zview`，不再各带一份）。
 _view_python := if os_family() == "windows" { justfile_directory() / ".venv/Scripts/python.exe" } else { justfile_directory() / ".venv/bin/python" }
 
+[positional-arguments]
 view *args:
-    exec {{ if path_exists(_view_python) == "true" { quote(_view_python) } else { "uv run --no-sync python" } }} -S "{{justfile_directory()}}/scripts/shared/view/launch.py" {{args}}
+    exec {{ if path_exists(_view_python) == "true" { quote(_view_python) } else { "uv run --no-sync python" } }} -X utf8 -S {{quote(justfile_directory() / "scripts/shared/view/launch.py")}} "$@"
 
 # Install the global `zview` command in ~/.local/bin.
 view-install:
-    uv run --no-sync python "{{justfile_directory()}}/scripts/shared/view/install_global.py"
+    uv run --no-sync python -X utf8 {{quote(justfile_directory() / "scripts/shared/view/install_global.py")}}
 
 # 打开查看器的改动视图；与默认的 `just view` 等价。
+[positional-arguments]
 diff *args:
-    exec just view --diff {{args}}
+    exec just view --diff "$@"
 
 # Default recipe (runs when you type `just`)
 default: _check-completion

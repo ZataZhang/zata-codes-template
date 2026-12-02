@@ -392,6 +392,8 @@ def _is_process_alive(process_id: int) -> bool:
         bool: 进程存活且属于当前用户时为 ``True``。
     """
     try:
+        if sys.platform == "win32":
+            return instance.is_windows_process_alive(process_id)
         os.kill(process_id, 0)
     except ProcessLookupError:
         return False
@@ -631,7 +633,8 @@ def _spawn_server_process(
     """以新会话拉起服务进程。
 
     新会话让服务脱离当前终端的进程组：关掉终端或按下 Ctrl-C 都不会顺手带走常驻实例，
-    回收只走空闲时限或 ``--stop`` 这两条明确路径。
+    回收只走空闲时限或 ``--stop`` 这两条明确路径。Windows 为服务分配独立进程组和
+    无窗口的控制台，后续 Git 命令可以继承该控制台。
 
     Args:
         repository_root (Path): 仓库根绝对路径。
@@ -663,12 +666,21 @@ def _spawn_server_process(
         server_environment[instance.GIT_PREFIX_ENVIRONMENT_VARIABLE] = (
             f"{launch_request.git_prefix.rstrip('/')}/"
         )
+    windows_creation_flags = 0
+    if sys.platform == "win32":
+        windows_creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+        # 与 CPython multiprocessing.popen_spawn_win32 相同：直接启动解释器，
+        # 使登记 PID 与服务端清理登记时的 os.getpid() 一致，同时保留虚拟环境。
+        if os.path.normcase(sys.executable) != os.path.normcase(sys._base_executable):
+            server_arguments[0] = sys._base_executable
+            server_environment["__PYVENV_LAUNCHER__"] = sys.executable
     service_process = subprocess.Popen(
         server_arguments,
         stdin=subprocess.DEVNULL,
         stdout=service_log_handle,
         stderr=service_log_handle,
-        start_new_session=True,
+        start_new_session=sys.platform != "win32",
+        creationflags=windows_creation_flags,
         close_fds=True,
         env=server_environment,
     )
