@@ -47,7 +47,7 @@ def test_admin_lists_and_toggles_public_user(
     seed_admin: Callable[[str, str], str],
     unique_email: Callable[[], str],
 ) -> None:
-    """admin 可按关键字列出 public 用户并启用 / 禁用。"""
+    """管理员可搜索并切换用户状态，禁用名单随状态更新。"""
     admin_client = _login_admin(build_client, seed_admin)
 
     public_client = build_client()
@@ -72,9 +72,22 @@ def test_admin_lists_and_toggles_public_user(
     assert get_response.status_code == 200
     assert get_response.json()["status"] == "disabled"
 
+    disabled_filter = {"keyword": email, "status": "disabled"}
+    filtered_response = admin_client.get("/admin/users", params=disabled_filter)
+    assert filtered_response.status_code == 200
+    filtered_users = filtered_response.json()["items"]
+    assert any(filtered_user["id"] == user_id for filtered_user in filtered_users)
+    assert all(filtered_user["status"] == "disabled" for filtered_user in filtered_users)
+
     enable_response = admin_client.post(f"/admin/users/{user_id}/enable")
     assert enable_response.status_code == 200
     assert enable_response.json()["status"] == "active"
+
+    refreshed_response = admin_client.get("/admin/users", params=disabled_filter)
+    assert refreshed_response.status_code == 200
+    assert all(
+        filtered_user["id"] != user_id for filtered_user in refreshed_response.json()["items"]
+    )
 
 
 def test_admin_get_unknown_user_returns_404(
@@ -93,32 +106,6 @@ def test_admin_user_management_requires_admin_session(
     client = build_client()
     assert client.get("/admin/users").status_code == 401
     assert client.post("/admin/users/whatever/disable").status_code == 401
-
-
-def test_status_filter_disabled(
-    build_client: Callable[[], TestClient],
-    seed_admin: Callable[[str, str], str],
-    unique_email: Callable[[], str],
-) -> None:
-    """status=disabled 过滤仅返回被禁用用户。"""
-    admin_client = _login_admin(build_client, seed_admin)
-
-    public_client = build_client()
-    email = unique_email()
-    register_response = public_client.post(
-        "/auth/register",
-        json={"display_name": "Filterable", "email": email, "password": "secret123"},
-    )
-    user_id = register_response.json()["user_id"]
-    admin_client.post(f"/admin/users/{user_id}/disable")
-
-    filtered_response = admin_client.get(
-        "/admin/users", params={"keyword": email, "status": "disabled"}
-    )
-    assert filtered_response.status_code == 200
-    items = filtered_response.json()["items"]
-    assert any(item["id"] == user_id for item in items)
-    assert all(item["status"] == "disabled" for item in items)
 
 
 def test_disabling_org_admin_invalidates_password_and_oidc_sessions(
