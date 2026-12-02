@@ -1,0 +1,32 @@
+name: Verify Windows zview lifecycle
+
+on:
+  push:
+    branches: ['validation/pr-75-zview-*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows-zview:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Use LF for the repository shell entry points
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: '模板 workspace'
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: extractions/setup-just@v3
+        with:
+          just-version: '1.53.0'
+      - uses: astral-sh/setup-uv@v4
+      - name: Run zview from PowerShell on native Windows
+        working-directory: '模板 workspace'
+        env:
+          PYTHONUTF8: '0'
+        run: python -X utf8 .github/validation/verify-pr75-windows.py
