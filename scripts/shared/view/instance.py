@@ -71,6 +71,33 @@ class ViewInstanceRecord(NamedTuple):
     git_available: bool = True
 
 
+def is_windows_process_alive(process_id: int) -> bool:
+    """通过 Windows 进程句柄探活，供启动器和项目列表共用。
+
+    Args:
+        process_id (int): 待探测的进程号。
+
+    Returns:
+        bool: 进程仍在运行时为 ``True``。
+
+    Raises:
+        OSError: 系统拒绝访问目标进程或等待失败。
+    """
+    import _winapi
+
+    # Windows 上 os.kill(pid, 0) 会终止进程。零超时等待只查询句柄的信号状态。
+    try:
+        process_handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, process_id)
+    except OSError as open_error:
+        if open_error.winerror == 87:  # ERROR_INVALID_PARAMETER 表示 PID 已不存在。
+            return False
+        raise
+    try:
+        return _winapi.WaitForSingleObject(process_handle, 0) == _winapi.WAIT_TIMEOUT
+    finally:
+        _winapi.CloseHandle(process_handle)
+
+
 def resolve_repository_root(start_directory: Path | None = None) -> Path:
     """解析当前所在的 Git 仓库根目录。
 

@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from instance import LOOPBACK_HOST
+from instance import LOOPBACK_HOST, is_windows_process_alive
 
 
 def _directory() -> Path:
@@ -38,7 +38,10 @@ def active_projects() -> list[dict]:
         try:
             port, pid = map(int, record.stem.split("-"))
             if os.name == "nt":
-                # Windows 的 os.kill(pid, 0) 可能终止进程，改探测回环监听端口。
+                # Windows 强制停止服务后可能留下旧登记，端口也可能已被新项目复用。
+                if not is_windows_process_alive(pid):
+                    record.unlink(missing_ok=True)
+                    continue
                 with socket.socket() as probe:
                     probe.settimeout(0.2)
                     if probe.connect_ex((LOOPBACK_HOST, port)):
