@@ -3,6 +3,8 @@
  *
  * 数据由本地只读接口提供；只有用户进入 Git Log 视图或手动加载时才请求历史。
  */
+import { buildHistoryActionButton, createHistoryDetail } from "./history-detail.js";
+
 (function initializeHistoryView(global) {
   "use strict";
 
@@ -51,10 +53,8 @@
     const requestJson = historyContext.requestJson;
     const guardAgainstServiceExit = historyContext.guardAgainstServiceExit;
     const renderPreviewControls = historyContext.renderPreviewControls;
-    const buildDiffRowsNode = historyContext.buildDiffRowsNode;
     const isActive = historyContext.isActive;
     const isDisconnected = historyContext.isDisconnected;
-    const openCommitInDiffView = historyContext.openCommitInDiffView;
     const historyState = {
       historyPages: [],
       historyGeneration: 0,
@@ -72,10 +72,6 @@
       selectedHistoryCommit: null,
       isLoadingHistoryCommit: false,
       historyCommitErrorMessage: "",
-      selectedHistoryPath: "",
-      selectedHistoryDiff: null,
-      isLoadingHistoryDiff: false,
-      historyDiffErrorMessage: "",
       /** 分支列表是否展开：默认展开，用户收起之后以用户的选择为准。 */
       isBranchListExpanded: true,
       /** 最近一次点击的分支名与时间：分支单击会重绘列表，双击识别因此由容器代管。 */
@@ -84,8 +80,6 @@
       /** 剪贴板反馈需跨过分支选择请求触发的重绘。 */
       branchCopyFeedbackMessage: "",
       branchCopyFeedbackTimer: 0,
-      /** 提交信息的完整说明是否展开（默认展开，与旧的常驻信息栏一致）。 */
-      isCommitInfoExpanded: true,
       /** 当前挂载的布局尺寸观察器：重挂载时先断开旧的，避免旧节点继续触发重排。 */
       layoutObserver: null,
     };
@@ -105,6 +99,26 @@
       leftMinWidthPx: HISTORY_INFO_MIN_WIDTH_PX,
       rightMinWidthPx: HISTORY_CODE_MIN_WIDTH_PX,
     });
+
+    const commitDetail = createHistoryDetail(historyContext, infoSplitter.element);
+    const historyLayout = document.createElement("div");
+    historyLayout.className = "history-layout";
+    historyLayout.append(graphSplitter.element, commitDetail.element);
+    let commitRequestId = 0;
+
+    /** 根据 CSS 分隔条断点决定使用三栏或连续阅读，并同步当前提交状态。 */
+    function updateHistoryDetail() {
+      const stacked = !graphSplitter.element.getClientRects().length;
+      historyLayout.classList.toggle("is-stacked", stacked);
+      commitDetail.update({
+        stacked,
+        commit: historyState.selectedHistoryCommit,
+        message: historyState.isLoadingHistoryCommit
+          ? "正在读取提交详情…"
+          : historyState.historyCommitErrorMessage || "选择一条提交即可查看文件改动。",
+        isFailure: Boolean(historyState.historyCommitErrorMessage),
+      });
+    }
 
     /**
      * 只调整当前可见的分隔条，窄屏上下布局时保留桌面分栏的像素偏好。
@@ -143,9 +157,8 @@
         historyState.selectedHistoryCommitHash = "";
         historyState.selectedHistoryCommit = null;
         historyState.historyCommitErrorMessage = "";
-        historyState.selectedHistoryPath = "";
-        historyState.selectedHistoryDiff = null;
-        historyState.historyDiffErrorMessage = "";
+        commitRequestId += 1;
+        historyState.isLoadingHistoryCommit = false;
       }
       if (historyState.historyIsLoaded && !historyState.hasMoreHistory) {
         if (isActive()) {
@@ -328,76 +341,35 @@
      * @param {string} commitHash 提交完整哈希。
      */
     async function selectHistoryCommit(commitHash) {
-      if (
-        isDisconnected() ||
-        historyState.isLoadingHistoryCommit ||
-        historyState.isLoadingHistoryDiff
-      ) {
+      if (isDisconnected() || (historyState.selectedHistoryCommitHash === commitHash &&
+          (historyState.isLoadingHistoryCommit || historyState.selectedHistoryCommit))) {
         return;
       }
+      const requestId = ++commitRequestId;
       historyState.selectedHistoryCommitHash = commitHash;
       historyState.selectedHistoryCommit = null;
       historyState.isLoadingHistoryCommit = true;
       historyState.historyCommitErrorMessage = "";
-      historyState.selectedHistoryPath = "";
-      historyState.selectedHistoryDiff = null;
-      historyState.historyDiffErrorMessage = "";
       renderHistoryView();
 
       const didLoad = await guardAgainstServiceExit(async () => {
         const commitResponse = await requestJson(
           `/api/log/commit?hash=${encodeURIComponent(commitHash)}`
         );
+        if (requestId !== commitRequestId) {
+          return;
+        }
         if (commitResponse.status !== 200) {
           historyState.historyCommitErrorMessage = commitResponse.body.error || "提交详情读取失败。";
           return;
         }
         historyState.selectedHistoryCommit = commitResponse.body;
-        const firstChangedFile = commitResponse.body.files[0];
-        if (firstChangedFile) {
-          await loadHistoryFileDiff(firstChangedFile.path, { renderAfterLoad: false });
-        }
       });
-      historyState.isLoadingHistoryCommit = false;
-      if (didLoad && isActive()) {
-        renderHistoryView();
-      }
-    }
-
-    /**
-     * 读取所选提交中一个文件的逐行改动。
-     * @param {string} repositoryPath 仓库相对路径。
-     * @param {{renderAfterLoad?: boolean}} [requestOptions] 是否在请求完成后重绘详情区。
-     */
-    async function loadHistoryFileDiff(repositoryPath, requestOptions = {}) {
-      if (
-        isDisconnected() ||
-        historyState.isLoadingHistoryDiff
-      ) {
-        return;
-      }
-      const commitHash = historyState.selectedHistoryCommitHash;
-      historyState.selectedHistoryPath = repositoryPath;
-      historyState.selectedHistoryDiff = null;
-      historyState.isLoadingHistoryDiff = true;
-      historyState.historyDiffErrorMessage = "";
-      if (requestOptions.renderAfterLoad !== false) {
-        renderHistoryView();
-      }
-
-      const didLoad = await guardAgainstServiceExit(async () => {
-        const diffResponse = await requestJson(
-          `/api/log/diff?hash=${encodeURIComponent(commitHash)}&path=${encodeURIComponent(repositoryPath)}`
-        );
-        if (diffResponse.status !== 200) {
-          historyState.historyDiffErrorMessage = diffResponse.body.error || "文件改动读取失败。";
-          return;
+      if (requestId === commitRequestId) {
+        historyState.isLoadingHistoryCommit = false;
+        if (didLoad && isActive()) {
+          renderHistoryView();
         }
-        historyState.selectedHistoryDiff = diffResponse.body;
-      });
-      historyState.isLoadingHistoryDiff = false;
-      if (didLoad && isActive() && requestOptions.renderAfterLoad !== false) {
-        renderHistoryView();
       }
     }
 
@@ -407,12 +379,6 @@
     function renderHistoryView() {
       const previousGraphScrollTop =
         elements.viewerBody.querySelector(".history-graph-list")?.scrollTop || 0;
-      const previousInfoPaneScrollTop =
-        elements.viewerBody.querySelector(".history-info-pane")?.scrollTop || 0;
-      const previousInfoScrollTop =
-        elements.viewerBody.querySelector(".history-detail-info")?.scrollTop || 0;
-      const previousCodeScrollTop =
-        elements.viewerBody.querySelector(".history-code-pane")?.scrollTop || 0;
       elements.viewerPath.textContent = "Git Log Graph";
       elements.copyPathButton.hidden = true;
       elements.openInSystemButton.hidden = true;
@@ -430,8 +396,6 @@
         ? `已加载 ${historyState.historyOffset} 条 · 本地 ${localBranchCount} · 远程 ${remoteBranchCount}${branchMergeSummary}`
         : "按需读取 · 每页 50 条";
 
-      const historyLayout = document.createElement("div");
-      historyLayout.className = "history-layout";
       const graphPane = document.createElement("section");
       graphPane.className = "history-graph-pane";
       graphPane.setAttribute("aria-label", "Git 提交图");
@@ -565,38 +529,17 @@
         graphList.append(endMessage);
       }
 
-      // 宽窗口的详情区分成「提交信息 / 代码 diff」两栏；窄窗口由 CSS 将二者上下堆叠。
-      const detailPane = document.createElement("aside");
-      detailPane.className = "history-detail-pane";
-      detailPane.setAttribute("aria-label", "提交详情");
-      const detailSplit = document.createElement("div");
-      detailSplit.className = "history-detail-split";
-      const infoPane = document.createElement("section");
-      infoPane.className = "history-info-pane";
-      infoPane.setAttribute("aria-label", "提交信息与改动文件");
-      const codePane = document.createElement("section");
-      codePane.className = "history-code-pane";
-      codePane.setAttribute("aria-label", "文件改动");
-      renderHistoryCommitDetails(infoPane, codePane);
-      detailSplit.append(infoPane, infoSplitter.element, codePane);
-      detailPane.append(detailSplit);
       graphPane.append(branchList, graphList);
-      historyLayout.append(graphPane, graphSplitter.element, detailPane);
-      elements.viewerBody.replaceChildren(historyLayout);
-      // 挂载后才有真实宽度；窄屏分隔条隐藏时不收窄像素偏好，回到宽屏仍能恢复原宽度。
-      applyVisibleHistorySplitterWidths(historyLayout, detailSplit);
+      historyLayout.querySelector(".history-graph-pane")?.remove();
+      historyLayout.prepend(graphPane);
+      if (!historyLayout.isConnected) {
+        elements.viewerBody.replaceChildren(historyLayout);
+      }
+      updateHistoryDetail();
+      applyVisibleHistorySplitterWidths(historyLayout, commitDetail.split);
       syncGraphPaneMode(graphPane, branchList);
-      watchHistoryLayout(historyLayout, graphPane, branchList, detailSplit);
-      elements.viewerBody.querySelector(".history-graph-list").scrollTop = previousGraphScrollTop;
-      const historyInfoPane = elements.viewerBody.querySelector(".history-info-pane");
-      if (historyInfoPane) {
-        historyInfoPane.scrollTop = previousInfoPaneScrollTop;
-      }
-      const commitMessagePane = elements.viewerBody.querySelector(".history-detail-info");
-      if (commitMessagePane) {
-        commitMessagePane.scrollTop = previousInfoScrollTop;
-      }
-      elements.viewerBody.querySelector(".history-code-pane").scrollTop = previousCodeScrollTop;
+      watchHistoryLayout(historyLayout, graphPane, branchList, commitDetail.split);
+      graphList.scrollTop = previousGraphScrollTop;
       elements.statusHint.textContent = buildHistoryStatusHint();
     }
 
@@ -1276,222 +1219,16 @@
         return;
       }
       const layoutObserver = new global.ResizeObserver(() => {
+        if (!isActive() || !historyLayout.isConnected) {
+          return;
+        }
+        updateHistoryDetail();
         applyVisibleHistorySplitterWidths(historyLayout, detailSplit);
         syncGraphPaneMode(graphPane, branchList);
       });
       layoutObserver.observe(historyLayout);
       layoutObserver.observe(detailSplit);
       historyState.layoutObserver = layoutObserver;
-    }
-
-    /**
-     * 构建提交详情顶部的摘要行：短哈希、提交标题、作者/日期/父提交与「提交信息」开关。
-     * @param {object} selectedCommit 选中的提交。
-     * @returns {HTMLElement} 摘要行。
-     */
-    function buildCommitDetailSummary(selectedCommit) {
-      const detailSummary = document.createElement("header");
-      detailSummary.className = "history-detail-summary";
-      const titleRow = document.createElement("div");
-      titleRow.className = "history-detail-title-row";
-      const commitTitle = document.createElement("h2");
-      commitTitle.textContent = `提交 ${selectedCommit.short_hash}`;
-      const commitSubject = document.createElement("p");
-      commitSubject.className = "history-detail-subject";
-      commitSubject.textContent = selectedCommit.message.split("\n")[0] || "（无提交说明）";
-      commitSubject.title = commitSubject.textContent;
-      const toggleButton = document.createElement("button");
-      toggleButton.type = "button";
-      toggleButton.className = "history-detail-toggle";
-      syncDetailToggle(toggleButton, historyState.isCommitInfoExpanded);
-      titleRow.append(commitTitle, commitSubject, toggleButton);
-
-      const metaRow = document.createElement("div");
-      metaRow.className = "history-detail-meta-row";
-      const metaText = document.createElement("p");
-      metaText.className = "history-detail-meta";
-      const parentText = selectedCommit.parents.length
-        ? `首个父提交 ${selectedCommit.parents[0].slice(0, 12)}`
-        : "空树（根提交）";
-      metaText.textContent = `${selectedCommit.author_name} <${selectedCommit.author_email}> · ${selectedCommit.authored_at} · ${parentText}`;
-      metaText.title = metaText.textContent;
-      const showCommitChangesButton = buildHistoryActionButton(
-        "在改动视图查看全部改动",
-        "show-in-diff-view"
-      );
-      showCommitChangesButton.classList.add("history-diff-view-button");
-      metaRow.append(metaText, showCommitChangesButton);
-      detailSummary.append(titleRow, metaRow);
-      return detailSummary;
-    }
-
-    /**
-     * 取出提交说明里「标题之后」的正文；只有一行标题时返回空串。
-     * @param {object} selectedCommit 选中的提交。
-     * @returns {string} 正文文本。
-     */
-    function readCommitMessageBody(selectedCommit) {
-      return selectedCommit.message.split("\n").slice(1).join("\n").trim();
-    }
-
-    /**
-     * 同步「提交信息」开关的文案与 aria 状态。
-     * @param {HTMLButtonElement} toggleButton 开关按钮。
-     * @param {boolean} isExpanded 是否已展开。
-     */
-    function syncDetailToggle(toggleButton, isExpanded) {
-      toggleButton.setAttribute("aria-expanded", String(isExpanded));
-      toggleButton.textContent = isExpanded ? "收起提交信息" : "提交信息";
-    }
-
-    /**
-     * 构建可展开的提交说明正文区。
-     * @param {string} commitMessageBody 标题之外的提交说明正文。
-     * @returns {HTMLElement} 提交信息区。
-     */
-    function buildCommitMessagePane(commitMessageBody) {
-      const messagePane = document.createElement("div");
-      messagePane.className = "history-detail-info";
-      messagePane.setAttribute("aria-label", "提交信息");
-      const fullMessage = document.createElement("pre");
-      fullMessage.className = "history-commit-message";
-      fullMessage.textContent = commitMessageBody;
-      messagePane.append(fullMessage);
-      return messagePane;
-    }
-
-    /**
-     * 构建改动文件竖向列表：每个文件单独占一行，点选后切换下方 diff。
-     * @param {object} selectedCommit 选中的提交。
-     * @param {object[]} matchingChangedFiles 通过筛选的改动文件。
-     * @returns {HTMLElement} 改动文件列表。
-     */
-    function buildChangedFilesStrip(selectedCommit, matchingChangedFiles) {
-      const filesStrip = document.createElement("div");
-      filesStrip.className = "history-files-strip";
-      const fileFilterText = elements.filterInput.value.trim().toLowerCase();
-      const filesLabel = document.createElement("span");
-      filesLabel.className = "history-files-label";
-      filesLabel.textContent = fileFilterText
-        ? `改动文件（${matchingChangedFiles.length}/${selectedCommit.files.length}）`
-        : `改动文件（${selectedCommit.files.length}）`;
-      const changedFilesList = document.createElement("div");
-      changedFilesList.className = "history-changed-files";
-      for (const changedFile of matchingChangedFiles) {
-        const changedFileButton = document.createElement("button");
-        changedFileButton.type = "button";
-        changedFileButton.className = "history-changed-file";
-        changedFileButton.dataset.historyFilePath = changedFile.path;
-        changedFileButton.setAttribute(
-          "aria-pressed",
-          String(historyState.selectedHistoryPath === changedFile.path)
-        );
-        const statusBadge = document.createElement("span");
-        statusBadge.className = `history-file-status is-${changedFile.status[0].toLowerCase()}`;
-        statusBadge.textContent = changedFile.status;
-        const filePathNode = document.createElement("span");
-        filePathNode.className = "history-file-path mono";
-        filePathNode.textContent = changedFile.old_path
-          ? `${changedFile.old_path} → ${changedFile.path}`
-          : changedFile.path;
-        changedFileButton.title = filePathNode.textContent;
-        changedFileButton.append(statusBadge, filePathNode);
-        changedFilesList.append(changedFileButton);
-      }
-      filesStrip.append(filesLabel, changedFilesList);
-      return filesStrip;
-    }
-
-    /**
-     * 渲染所选提交的信息、文件列表与逐行 diff。
-     * @param {HTMLElement} infoPane 信息栏（摘要、提交说明与改动文件列表都挂在这里）。
-     * @param {HTMLElement} codePane 代码 diff 栏。
-     */
-    function renderHistoryCommitDetails(infoPane, codePane) {
-      if (historyState.isLoadingHistoryCommit) {
-        infoPane.append(buildHistoryMessage("正在读取提交详情…"));
-        return;
-      }
-      if (historyState.historyCommitErrorMessage) {
-        infoPane.append(buildHistoryMessage(historyState.historyCommitErrorMessage, true));
-        return;
-      }
-      const selectedCommit = historyState.selectedHistoryCommit;
-      if (!selectedCommit) {
-        infoPane.append(buildHistoryMessage("点击左侧任一提交查看提交说明和文件改动。"));
-        return;
-      }
-
-      // 摘要行常驻：即使收起提交信息，标题与「谁在什么时候基于哪个父提交」也看得到。
-      const detailSummary = buildCommitDetailSummary(selectedCommit);
-      infoPane.append(detailSummary);
-      // 只有「标题之外还有正文」时才给一个展开入口：单行提交说明没必要再重复一遍。
-      const commitMessageBody = readCommitMessageBody(selectedCommit);
-      if (commitMessageBody) {
-        const messagePane = buildCommitMessagePane(commitMessageBody);
-        messagePane.hidden = !historyState.isCommitInfoExpanded;
-        detailSummary
-          .querySelector(".history-detail-toggle")
-          .addEventListener("click", (clickEvent) => {
-            historyState.isCommitInfoExpanded = messagePane.hidden;
-            messagePane.hidden = !historyState.isCommitInfoExpanded;
-            syncDetailToggle(clickEvent.currentTarget, historyState.isCommitInfoExpanded);
-          });
-        infoPane.append(messagePane);
-      } else {
-        detailSummary.querySelector(".history-detail-toggle").hidden = true;
-      }
-
-      const fileFilterText = elements.filterInput.value.trim().toLowerCase();
-      const matchingChangedFiles = selectedCommit.files.filter((changedFile) => {
-        if (!fileFilterText) {
-          return true;
-        }
-        return [changedFile.path, changedFile.old_path]
-          .filter(Boolean)
-          .some((changedPath) => changedPath.toLowerCase().includes(fileFilterText));
-      });
-      if (!selectedCommit.files.length) {
-        codePane.append(buildHistoryMessage("该提交相对首个父提交没有文件差异。"));
-        return;
-      }
-      // 改动文件按行展示；文件较多时由信息栏纵向滚动。
-      infoPane.append(buildChangedFilesStrip(selectedCommit, matchingChangedFiles));
-      if (!matchingChangedFiles.length) {
-        codePane.append(buildHistoryMessage("没有匹配的改动文件。"));
-        return;
-      }
-
-      const selectedFileMatchesFilter =
-        !fileFilterText ||
-        matchingChangedFiles.some(
-          (changedFile) => changedFile.path === historyState.selectedHistoryPath
-        );
-      if (fileFilterText && !selectedFileMatchesFilter) {
-        codePane.append(buildHistoryMessage("从筛选结果中选择一个文件查看改动。"));
-      } else if (historyState.isLoadingHistoryDiff) {
-        codePane.append(buildHistoryMessage("正在读取文件改动…"));
-      } else if (historyState.historyDiffErrorMessage) {
-        codePane.append(buildHistoryMessage(historyState.historyDiffErrorMessage, true));
-      } else if (historyState.selectedHistoryDiff) {
-        const selectedDiff = historyState.selectedHistoryDiff;
-        const diffHeading = document.createElement("h3");
-        diffHeading.className = "history-change-heading";
-        diffHeading.textContent = selectedDiff.old_path
-          ? `${selectedDiff.old_path} → ${selectedDiff.path}`
-          : selectedDiff.path;
-        codePane.append(diffHeading);
-        if (selectedDiff.binary) {
-          codePane.append(buildHistoryMessage("二进制文件不提供逐行 diff。"));
-        } else if (selectedDiff.empty) {
-          codePane.append(buildHistoryMessage("该文件没有可显示的逐行改动。"));
-        } else {
-          if (selectedDiff.truncated) {
-            codePane.append(buildHistoryMessage("改动较大，已截断到 4,000 行。"));
-          }
-          codePane.append(buildDiffRowsNode(selectedDiff.rows));
-        }
-      }
     }
 
     /**
@@ -1677,34 +1414,6 @@
       return { element: splitter, apply: applyWidth };
     }
 
-    /**
-     * 创建提交详情里的状态消息。
-     * @param {string} messageText 消息文案。
-     * @param {boolean} [isFailure] 是否作为错误显示。
-     * @returns {HTMLParagraphElement} 消息节点。
-     */
-    function buildHistoryMessage(messageText, isFailure = false) {
-      const messageNode = document.createElement("p");
-      messageNode.className = isFailure ? "history-message is-error" : "history-message";
-      messageNode.textContent = messageText;
-      return messageNode;
-    }
-
-    /**
-     * 创建 Git 历史分页操作按钮。
-     * @param {string} label 按钮文案。
-     * @param {string} action 按钮动作。
-     * @returns {HTMLButtonElement} 新建的按钮。
-     */
-    function buildHistoryActionButton(label, action) {
-      const actionButton = document.createElement("button");
-      actionButton.type = "button";
-      actionButton.className = "head-action history-load-more";
-      actionButton.dataset.historyAction = action;
-      actionButton.textContent = label;
-      return actionButton;
-    }
-
     elements.viewerBody.addEventListener("click", (clickEvent) => {
       if (!isActive()) {
         return;
@@ -1743,22 +1452,8 @@
         void selectHistoryCommit(selectedBranchButton.dataset.historyBranchHash);
         return;
       }
-      const selectedFileButton = clickEvent.target.closest("[data-history-file-path]");
-      if (selectedFileButton) {
-        void loadHistoryFileDiff(selectedFileButton.dataset.historyFilePath);
-        return;
-      }
-      const historyActionButton = clickEvent.target.closest("[data-history-action]");
-      if (historyActionButton) {
-        if (historyActionButton.dataset.historyAction === "show-in-diff-view") {
-          openCommitInDiffView({
-            commit: historyState.selectedHistoryCommit,
-            selectedPath: historyState.selectedHistoryPath,
-            selectedDiff: historyState.selectedHistoryDiff,
-          });
-        } else {
-          void loadGitHistory();
-        }
+      if (clickEvent.target.closest('[data-history-action="load-more"]')) {
+        void loadGitHistory();
       }
     });
 
@@ -1784,10 +1479,10 @@
     return {
       load: loadGitHistory,
       render: renderHistoryView,
+      suspend: commitDetail.suspend,
       isLoading: () =>
         historyState.isLoadingHistory ||
-        historyState.isLoadingHistoryCommit ||
-        historyState.isLoadingHistoryDiff,
+        historyState.isLoadingHistoryCommit,
       hasLoaded: () => historyState.historyIsLoaded,
     };
   }

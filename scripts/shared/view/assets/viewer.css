@@ -1,3 +1,5 @@
+@import url("/assets/history-view.css");
+
 /* 只读文件与改动查看器的样式。
    设计令牌沿用仓库前端的主题基线（frontend-admin/src/styles/theme.css 的 :root）。 */
 
@@ -766,23 +768,23 @@ body.is-resizing-history, body.is-resizing-history * { cursor: col-resize !impor
   text-overflow: ellipsis; white-space: nowrap;
 }
 /* diff 在独立代码栏里随栏滚动，不再限制自身高度。 */
-.history-code-pane > .code {
+.history-code-pane .code {
   margin: 4px 0 0; border-top: 1px solid var(--border);
   background: var(--code-bg); padding: 2px 0 16px;
 }
 /* 长行折行而不是横向撑开：续行留在代码列里、不占行号，行号仍然一一对应真实行。 */
-.history-code-pane > .code .row { width: 100%; min-width: 0; grid-template-columns: 48px minmax(0, 1fr); }
-.history-code-pane > .code .src {
+.history-code-pane .code .row { width: 100%; min-width: 0; grid-template-columns: 48px minmax(0, 1fr); }
+.history-code-pane .code .src {
   padding-left: 8px; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.history-code-pane > .code .row.add { background: var(--add); }
-.history-code-pane > .code .row.del { background: var(--del); }
-.history-code-pane > .code .row.hunk {
+.history-code-pane .code .row.add { background: var(--add); }
+.history-code-pane .code .row.del { background: var(--del); }
+.history-code-pane .code .row.hunk {
   display: block; background: var(--secondary); padding: 3px 12px;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.history-code-pane > .code .row.add .src { color: var(--add-mark); }
-.history-code-pane > .code .row.del .src { color: var(--del-mark); }
+.history-code-pane .code .row.add .src { color: var(--add-mark); }
+.history-code-pane .code .row.del .src { color: var(--del-mark); }
 .history-info-pane .history-message,
 .history-code-pane .history-message { margin: 12px 0; padding: 6px 0; }
 .history-message { margin: 16px 4px; color: var(--muted-foreground); }
@@ -1012,21 +1014,6 @@ body.is-resizing-history, body.is-resizing-history * { cursor: col-resize !impor
   .body-grid.is-tree-wide { grid-template-columns: minmax(0, 1fr); }
   .body-grid.is-tree-wide .tree { min-width: 0; }
   .tree-width-toggle { display: none; }
-}
-
-@container viewer-body (max-width: 1200px) {
-  .history-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(220px, 42%) minmax(0, 1fr);
-  }
-  /* 实际可用宽度不足以舒展三栏时上下堆叠，并保留窄屏时的像素宽度偏好。 */
-  .history-splitter { display: none; }
-  .history-detail-pane { border-top: 1px solid var(--border); }
-  .history-detail-split {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(200px, 45%) minmax(0, 1fr);
-  }
-  .history-code-pane { border-top: 1px solid var(--border); border-left: 0; }
 }
 
 /* 文档独立滚动。 */

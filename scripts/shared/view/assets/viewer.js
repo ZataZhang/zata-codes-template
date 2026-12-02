@@ -873,6 +873,7 @@
 
     historyViewModuleLoading = new Promise((resolve, reject) => {
       const historyScript = document.createElement("script");
+      historyScript.type = "module";
       historyScript.nonce = VIEWER_SCRIPT_NONCE;
       historyScript.src = "/assets/history-view.js";
       historyScript.onload = resolve;
@@ -2816,6 +2817,7 @@
       return;
     }
     if (viewState.view === HISTORY_VIEW) {
+      historyViewer?.suspend();
       viewState.historyGraphScrollTop =
         elements.viewerBody.querySelector(".history-graph-list")?.scrollTop || 0;
     }

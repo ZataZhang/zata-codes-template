@@ -1,0 +1,81 @@
+/* Git Log 的连续阅读布局。视图挂载和尺寸变化时通过分隔条的可见性切换文件呈现方式。 */
+@container viewer-body (max-width: 1200px) {
+  .history-splitter { display: none; }
+}
+@media (orientation: portrait) {
+  .history-splitter { display: none; }
+}
+
+.history-layout.is-stacked {
+  --history-file-index-height: 36px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: min(34%, 26rem) minmax(0, 1fr);
+}
+.history-layout.is-stacked .history-branch-list { max-height: 50%; }
+.history-layout.is-stacked .history-detail-pane {
+  container-type: size; overflow: auto; border-top: 1px solid var(--border); scrollbar-width: thin;
+}
+.history-layout.is-stacked .history-detail-split { display: block; height: auto; min-height: 100%; }
+.history-layout.is-stacked .history-info-pane { overflow: visible; padding: 0; }
+.history-layout.is-stacked .history-detail-info,
+.history-layout.is-stacked .history-commit-message {
+  max-height: none; overflow: visible;
+}
+.history-layout.is-stacked .history-detail-info { border: 0; padding: 8px 14px; }
+.history-layout.is-stacked .history-commit-message { margin: 0; }
+.history-layout.is-stacked .history-code-pane {
+  overflow: visible; border: 0; background: var(--background);
+  padding: 10px clamp(6px, 1vw, 16px) 18px;
+}
+
+/* 目录展开后覆盖在 diff 上方，避免跳转前后被列表高度推移。 */
+.history-files-strip.history-file-index {
+  position: sticky; z-index: 3; top: 0; display: block;
+  padding: 0; border-block: 1px solid var(--border); background: var(--card);
+}
+.history-file-index > .history-files-label {
+  display: flex; min-width: 0; height: calc(var(--history-file-index-height) - 2px);
+  align-items: center; gap: 9px; padding: 0 14px; color: var(--foreground);
+  font-size: 12px; cursor: pointer; list-style: none;
+}
+.history-file-index > summary::-webkit-details-marker { display: none; }
+.history-file-index > summary::before {
+  content: ""; flex: none; width: 6px; height: 6px; transform: rotate(-45deg);
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+}
+.history-file-index[open] > summary::before { transform: rotate(45deg); }
+.history-file-index > summary:hover { background: var(--secondary); }
+.history-file-index > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.history-index-current {
+  min-width: 0; flex: 1; overflow: hidden; color: var(--muted-foreground);
+  font: 11px/1.4 var(--mono); text-align: right; text-overflow: ellipsis; white-space: nowrap;
+}
+.history-file-index .history-changed-files {
+  position: absolute; inset: 100% 0 auto; max-height: min(32vh, 18rem);
+  overflow: auto; overscroll-behavior: contain; gap: 1px; scrollbar-width: thin;
+  border: 1px solid var(--border); border-radius: 0 0 7px 7px; background: var(--card);
+  padding: 4px 7px; box-shadow: 0 5px 12px rgb(15 23 42 / 10%);
+}
+.history-file-index .history-changed-file { min-height: 32px; }
+.history-file-index .history-file-path { white-space: normal; overflow-wrap: anywhere; }
+
+.history-code-pane .history-change-heading { display: flex; min-width: 0; align-items: center; gap: 8px; }
+/* 长文件的标题在目录下方吸顶，到下一个文件时随原文件边界退出。 */
+.history-diff-section {
+  min-width: 0; overflow: clip; scroll-margin-block-start: var(--history-file-index-height);
+  border: 1px solid var(--border); border-radius: 7px; background: var(--code-bg);
+}
+.history-diff-section + .history-diff-section { margin-top: 14px; }
+/* 即使末尾文件只有几行，目录跳转也能将其标题对齐到目录下面。 */
+.history-code-pane.has-file-jump .history-diff-section:last-child {
+  min-height: calc(100cqh - var(--history-file-index-height));
+}
+.history-diff-section .history-change-heading {
+  position: sticky; z-index: 1; top: var(--history-file-index-height);
+  margin: 0; border-bottom: 1px solid var(--border); background: var(--secondary); padding: 8px 11px;
+}
+.history-change-heading .history-file-path {
+  color: var(--foreground); font-size: 12px; white-space: normal; overflow-wrap: anywhere;
+}
+.history-diff-section .history-diff-content > .code { margin: 0; border: 0; padding: 0 0 6px; }
+.history-code-pane .history-diff-content > .history-message { margin: 0; padding: 12px; }
