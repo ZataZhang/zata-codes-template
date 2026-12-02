@@ -22,7 +22,7 @@ flowchart LR
         P_HOME["/ 首页"]
         P_LOGIN["/login"]
         P_REGISTER["/register"]
-        P_DASHBOARD["/dashboard"]
+        P_DASHBOARD["/app/dashboard"]
     end
 
     subgraph Admin["frontend-admin/ 管理平台"]
@@ -37,7 +37,7 @@ flowchart LR
 
 - `frontend-public/` 是面向访客的默认入口，承载官网、注册、登录和轻量应用壳。
 - `frontend-admin/` 是登录后的管理后台，通过 Nginx `/api/*` 代理或直接请求后端。
-- 两个前端共享同一会话机制：后端通过 HTTP-only `session_id` cookie 维持会话，因此在一处登录后，另一处在同域名下也处于登录态。
+- 前台和后台分别使用 `session_id` 与 `admin_session_id` 会话 Cookie。访问受保护的样板页时，应在对应前端登录。详见[认证与会话](authentication.md)。
 
 ## `frontend-admin/` 内部架构图
 
@@ -72,17 +72,14 @@ flowchart TD
 ```mermaid
 flowchart TD
     Browser["Browser"] --> App["app/layout.tsx"]
-    App --> Providers["components/providers.tsx"]
-    App --> MarketingRoutes["app/(marketing)/\nhome · about · pricing · features"]
-    App --> AppRoutes["app/(app)/\ndashboard · settings · tasks · projects"]
-
-    Providers --> AuthProvider["lib/auth.tsx"]
-    AuthProvider --> ApiClient["lib/api.ts"]
+    App --> MarketingRoutes["app/(marketing)/layout.tsx"]
+    App --> AuthRoutes["app/(auth)/layout.tsx"]
+    App --> AppRoutes["app/(app)/layout.tsx"]
+    AppRoutes --> Session["lib/api/auth.ts"]
+    Session --> ApiClient["lib/api/client.ts"]
     ApiClient --> Backend["src/backend/api/ HTTP API"]
-
-    MarketingRoutes --> AuthProvider
-    AppRoutes --> AuthProvider
-    AppRoutes --> Shell["components/shell.tsx"]
+    AppRoutes --> Shell["components/layout/app-shell.tsx"]
+    Shell --> Pages["/app/dashboard · /app/agents · /app/settings"]
 ```
 
 ## `frontend-admin/` 模块职责
@@ -166,8 +163,7 @@ flowchart TD
 路径：
 
 - `app/layout.tsx`
-- `app/page.tsx`
-- `components/providers.tsx`
+- `app/(marketing)/layout.tsx`、`app/(auth)/layout.tsx`、`app/(app)/layout.tsx`
 
 职责：
 
@@ -179,8 +175,8 @@ flowchart TD
 
 路径：
 
-- `lib/auth.tsx`
-- `lib/api.ts`
+- `lib/api/auth.ts`
+- `lib/api/client.ts`
 
 职责：
 
@@ -193,15 +189,24 @@ flowchart TD
 路径：
 
 - `app/(marketing)/`：首页、功能、定价等落地页
-- `app/(app)/`：dashboard、settings、tasks、projects 等登录后页面
+- `app/(app)/app/`：dashboard、agents、settings 等登录后页面
 - `components/ui/`：shadcn/ui 组件
 - `components/`：项目级业务组件
+
+### 前台样板页（UI References）
+
+C 类配置页的参考实现是 `frontend-public/app/(app)/app/settings/page.tsx`。在前台登录后打开 `/app/settings`，可查看顶栏标题、居中单栏、账号信息分节和退出登录操作。A 类列表和 B 类分栏工作台将在各自首个通过验收的业务页交付后登记。
+
+复用入口如下，路径均相对 `frontend-public/`。
+
+- 主题与页面外壳见 `app/globals.css`、`components/layout/app-shell.tsx`。常规页面容器见 `components/layout/app-page-content.tsx`，顶栏右侧插槽见 `components/layout/page-header-context.tsx`。
+- 分段切换和空态优先复用 `components/ui/tabs.tsx` 的 `Tabs` 系列组件和 `components/shared/empty-state.tsx` 的 `EmptyState`。
 
 ### API 适配层
 
 路径：
 
-- `lib/api.ts`
+- `lib/api/client.ts`
 
 职责：
 

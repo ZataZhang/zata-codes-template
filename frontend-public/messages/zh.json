@@ -23,6 +23,9 @@
     "settings": "设置",
     "signIn": "登录",
     "getStarted": "免费试用",
+    "navigation": "导航",
+    "openNavigation": "打开导航",
+    "closeNavigation": "关闭导航",
     "collapseSidebar": "折叠侧边栏",
     "expandSidebar": "展开侧边栏"
   },
@@ -243,9 +246,11 @@
   },
   "settings": {
     "title": "设置",
+    "accountDetails": "账户信息",
     "aboutTitle": "关于本模板",
     "aboutBody": "面向多组织的 Agent 基础底座，隔离 Agent、Skill 与运行历史。",
-    "signOut": "退出登录"
+    "signOut": "退出登录",
+    "signOutFailed": "退出登录失败，请重试。"
   },
   "footer": {
     "copyright": "© {year}. 保留所有权利。"

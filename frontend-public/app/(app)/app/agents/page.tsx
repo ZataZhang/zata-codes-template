@@ -14,6 +14,7 @@ import {
   type AgentRunSummary,
   type MemberAgent,
 } from "@/lib/api/agents"
+import { AppPageContent } from "@/components/layout/app-page-content"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Textarea } from "@/components/ui/textarea"
@@ -272,23 +273,23 @@ export default function AgentsPage() {
 
   if (loading) {
     return (
-      <div className="flex h-64 items-center justify-center text-muted-foreground">
-        <LoaderCircle className="mr-2 size-4 animate-spin" />
+      <AppPageContent
+        role="status"
+        className="flex items-center gap-2 text-sm text-muted-foreground"
+      >
+        <LoaderCircle
+          aria-hidden="true"
+          className="size-4 motion-safe:animate-spin"
+        />
         {common("loading")}
-      </div>
+      </AppPageContent>
     )
   }
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <section className="space-y-5">
-        <header>
-          <p className="text-sm font-medium text-primary">{t("eyebrow")}</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight">
-            {t("title")}
-          </h1>
-          <p className="mt-2 text-muted-foreground">{t("subtitle")}</p>
-        </header>
+    <AppPageContent className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <section className="min-w-0 space-y-5">
+        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
 
         {error && (
           <p
@@ -302,7 +303,8 @@ export default function AgentsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Bot className="size-5 text-primary" /> {t("chooseAgent")}
+              <Bot aria-hidden="true" className="size-5 text-muted-foreground" />
+              {t("chooseAgent")}
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
@@ -347,7 +349,7 @@ export default function AgentsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Sparkles className="size-5 text-primary" />
+              <Sparkles aria-hidden="true" className="size-5 text-muted-foreground" />
               {selectedAgent?.name ?? t("conversation")}
             </CardTitle>
           </CardHeader>
@@ -503,6 +505,6 @@ export default function AgentsPage() {
           </CardContent>
         </Card>
       </aside>
-    </div>
+    </AppPageContent>
   )
 }

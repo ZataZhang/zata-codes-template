@@ -1,14 +1,18 @@
 "use client"
 
 import Link from "next/link"
+import { useState } from "react"
 import { usePathname } from "next/navigation"
 import { useTranslations } from "next-intl"
+import { Dialog } from "@base-ui/react/dialog"
 import {
   Bot,
   LayoutDashboard,
+  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  X,
 } from "lucide-react"
 
 import { LanguageSwitcher } from "@/components/language-switcher"
@@ -71,7 +75,6 @@ export function AppSidebar({
   collapsed: boolean
   onToggleCollapse: () => void
 }) {
-  const pathname = usePathname()
   const t = useTranslations("nav")
   const tCommon = useTranslations("common")
 
@@ -101,6 +104,7 @@ export function AppSidebar({
           variant="ghost"
           size="icon"
           onClick={onToggleCollapse}
+          aria-expanded={!collapsed}
           aria-label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
           title={collapsed ? t("expandSidebar") : t("collapseSidebar")}
           className="size-8 shrink-0 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
@@ -112,7 +116,60 @@ export function AppSidebar({
           )}
         </Button>
       </div>
+      <SidebarNavigation collapsed={collapsed} />
+    </aside>
+  )
+}
+
+/** 窄屏时从顶栏打开导航抽屉，选择当前页也可收起。 */
+export function MobileAppNavigation() {
+  const t = useTranslations("nav")
+  const [open, setOpen] = useState(false)
+
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger
+        render={<Button variant="ghost" size="icon" />}
+        aria-label={t("openNavigation")}
+      >
+        <Menu aria-hidden="true" />
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/45" />
+        <Dialog.Popup className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-full flex-col border-r bg-sidebar text-sidebar-foreground shadow-lg">
+          <div className="flex h-14 shrink-0 items-center justify-between border-b px-4">
+            <Dialog.Title className="font-semibold">
+              {t("navigation")}
+            </Dialog.Title>
+            <Dialog.Close
+              render={<Button variant="ghost" size="icon" />}
+              aria-label={t("closeNavigation")}
+            >
+              <X aria-hidden="true" />
+            </Dialog.Close>
+          </div>
+          <SidebarNavigation onNavigate={() => setOpen(false)} />
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+/** 桌面侧栏与手机抽屉共用路由分组、激活状态及语言切换入口。 */
+function SidebarNavigation({
+  collapsed = false,
+  onNavigate,
+}: {
+  collapsed?: boolean
+  onNavigate?: () => void
+}) {
+  const pathname = usePathname()
+  const t = useTranslations("nav")
+
+  return (
+    <>
       <nav
+        aria-label={t("navigation")}
         className={cn(
           "min-h-0 flex-1 overflow-y-auto",
           collapsed ? "p-2" : "p-3"
@@ -129,7 +186,7 @@ export function AppSidebar({
                   />
                 ) : null
               ) : (
-                <p className="mb-1 px-3 text-[11px] font-medium tracking-wide text-sidebar-foreground/55">
+                <p className="mb-1 px-3 text-xs font-medium text-muted-foreground">
                   {t(`groups.${group.groupKey}`)}
                 </p>
               )}
@@ -140,6 +197,8 @@ export function AppSidebar({
                     <li key={navEntry.href}>
                       <Link
                         href={navEntry.href}
+                        onNavigate={onNavigate}
+                        aria-current={isActive ? "page" : undefined}
                         aria-label={collapsed ? t(navEntry.labelKey) : undefined}
                         title={collapsed ? t(navEntry.labelKey) : undefined}
                         className={cn(
@@ -150,7 +209,10 @@ export function AppSidebar({
                             : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                         )}
                       >
-                        <navEntry.icon className="size-4 shrink-0" />
+                        <navEntry.icon
+                          aria-hidden="true"
+                          className="size-4 shrink-0"
+                        />
                         <span className={collapsed ? "sr-only" : undefined}>
                           {t(navEntry.labelKey)}
                         </span>
@@ -163,9 +225,15 @@ export function AppSidebar({
           ))}
         </div>
       </nav>
-      <div className="border-t p-3">
-        <LanguageSwitcher />
+      <div className={cn("shrink-0 border-t", collapsed ? "p-1" : "p-3")}>
+        <LanguageSwitcher
+          className={
+            collapsed
+              ? "flex-col [&>button]:w-full [&>button]:px-0 [&>svg]:hidden"
+              : undefined
+          }
+        />
       </div>
-    </aside>
+    </>
   )
 }

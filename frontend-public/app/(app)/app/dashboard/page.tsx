@@ -3,12 +3,13 @@
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useTranslations } from "next-intl"
+import { AppPageContent } from "@/components/layout/app-page-content"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { getCurrentSession, type UserSession } from "@/lib/api/auth"
 import { Bot } from "lucide-react"
 
-/** Render the dashboard page. */
+/** 展示当前工作区概览和账户设置入口。 */
 export default function DashboardPage() {
   const t = useTranslations("dashboard")
   const tCommon = useTranslations("common")
@@ -24,17 +25,17 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex h-64 items-center justify-center text-muted-foreground">
+      <AppPageContent role="status" className="text-sm text-muted-foreground">
         {tCommon("loading")}
-      </div>
+      </AppPageContent>
     )
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <AppPageContent className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">{t("title")}</h1>
-        <p className="text-muted-foreground">
+        <h2 className="text-base font-semibold">{t("title")}</h2>
+        <p className="mt-1 text-sm wrap-anywhere text-muted-foreground">
           {user ? `${user.display_name} · ${user.email}` : t("signedIn")}
         </p>
       </div>
@@ -42,7 +43,7 @@ export default function DashboardPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Bot className="size-5 text-primary" />
+            <Bot aria-hidden="true" className="size-5 text-muted-foreground" />
             {t("gettingStartedTitle")}
           </CardTitle>
         </CardHeader>
@@ -56,6 +57,6 @@ export default function DashboardPage() {
           <Link href="/app/settings">{t("accountSettings")}</Link>
         </Button>
       </div>
-    </div>
+    </AppPageContent>
   )
 }
