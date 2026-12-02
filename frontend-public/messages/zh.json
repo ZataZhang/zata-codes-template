@@ -11,6 +11,10 @@
     "chinese": "中文"
   },
   "nav": {
+    "groups": {
+      "general": "常用",
+      "system": "系统"
+    },
     "features": "功能",
     "pricing": "授权",
     "about": "关于",
@@ -18,7 +22,9 @@
     "agents": "智能体",
     "settings": "设置",
     "signIn": "登录",
-    "getStarted": "免费试用"
+    "getStarted": "免费试用",
+    "collapseSidebar": "折叠侧边栏",
+    "expandSidebar": "展开侧边栏"
   },
   "marketing": {
     "hero": {

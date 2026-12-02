@@ -11,6 +11,10 @@
     "chinese": "Chinese"
   },
   "nav": {
+    "groups": {
+      "general": "General",
+      "system": "System"
+    },
     "features": "Features",
     "pricing": "Pricing",
     "about": "About",
@@ -18,7 +22,9 @@
     "agents": "Agents",
     "settings": "Settings",
     "signIn": "Sign in",
-    "getStarted": "Start free"
+    "getStarted": "Start free",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar"
   },
   "marketing": {
     "hero": {
