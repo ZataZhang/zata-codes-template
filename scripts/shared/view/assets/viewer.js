@@ -1381,10 +1381,10 @@
   }
 
   /**
-   * 把内容区当前文件的仓库相对路径复制到剪贴板。
+   * 把内容区当前文件的绝对路径复制到剪贴板。
    */
   async function copyCurrentViewerPath() {
-    const pathToCopy = viewState.selectedPath;
+    const pathToCopy = buildAbsoluteFilePath(viewState.selectedPath);
     if (!pathToCopy) {
       return;
     }
