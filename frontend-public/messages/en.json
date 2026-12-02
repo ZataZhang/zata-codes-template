@@ -23,6 +23,9 @@
     "settings": "Settings",
     "signIn": "Sign in",
     "getStarted": "Start free",
+    "navigation": "Navigation",
+    "openNavigation": "Open navigation",
+    "closeNavigation": "Close navigation",
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar"
   },
@@ -243,9 +246,11 @@
   },
   "settings": {
     "title": "Settings",
+    "accountDetails": "Account details",
     "aboutTitle": "About this template",
     "aboutBody": "A shared multi-organization Agent foundation with isolated Agent, Skill, and run history.",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "signOutFailed": "Couldn’t sign out. Please try again."
   },
   "footer": {
     "copyright": "© {year}. All rights reserved."
