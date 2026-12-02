@@ -106,10 +106,12 @@
 - `just test-changed`（只跑与当前改动相关的测试，不设预算）
 - `uv run pytest ...`
 
-验证架构和规范时，也常用：
+若 `just test` 的 lint 步骤失败，错误信息会显示该步骤的退出码和最后 200 行输出。
 
-- `uv run python hooks/shared/check_architecture.py`
-- `uv run python hooks/shared/check_guidelines_consistency.py`
+手动运行架构和规范检查时，沿用 pre-commit 的 Python UTF-8 模式，确保中文 Windows 环境也能输出检查结果：
+
+- `uv run python -X utf8 hooks/shared/check_architecture.py`
+- `uv run python -X utf8 hooks/shared/check_guidelines_consistency.py`
 - `uv run mkdocs build`
 
 ## 测试分层与本地核心档
