@@ -23,6 +23,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 
 #: 只识别文档开头且已闭合的元数据，正文分隔线保留 Markdown 语义。
 _MARKDOWN_FRONTMATTER_PATTERN = re.compile(
@@ -469,10 +470,14 @@ def _resolve_relative_reference(
     reference_path, separator, reference_fragment = candidate.partition("#")
     if not reference_path:
         return None
-    if reference_path.startswith("/"):
-        resolved_path = posixpath.normpath(reference_path.lstrip("/"))
+    # markdown-it 已把非 ASCII 路径编码成 %E...；先解码成文件名，最终 URL 再编码一次。
+    decoded_path = unquote(reference_path)
+    if decoded_path.startswith("//") or _ABSOLUTE_REFERENCE_PATTERN.match(decoded_path):
+        return None
+    if decoded_path.startswith("/"):
+        resolved_path = posixpath.normpath(decoded_path.lstrip("/"))
     else:
-        resolved_path = posixpath.normpath(posixpath.join(base_directory, reference_path))
+        resolved_path = posixpath.normpath(posixpath.join(base_directory, decoded_path))
     # 跑出仓库根的引用不重写：那种地址在 `/raw/` 上只会被越界断言拒掉，而查看器也没有
     # 「仓库之外」这一层可供跳转。
     if resolved_path in (".", "..", "") or resolved_path.startswith("../"):
