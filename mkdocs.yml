@@ -70,7 +70,7 @@ nav:
       - 备份与恢复: guides/backup.md
       - 沙箱执行后端: guides/sandbox-runtime.md
       - 想法 Inbox: guides/idea-inbox.md
-      - ZView 文件预览、Git Log 与改动报告: guides/file-viewer.md
+      - ZView 文件与 Markdown 预览、Git Log 与改动报告: guides/file-viewer.md
       - zview 品牌标识: guides/zview-branding.md
       - PRD Skill 指南: guides/prd-skill.md
       - PR 交付与 Worktree 隔离: guides/ai-pr.md

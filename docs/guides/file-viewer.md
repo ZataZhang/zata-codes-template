@@ -271,7 +271,7 @@ Git Log 都只显示该文件夹及其子目录；在 Git 仓库外时只扫描�
 - **改动视图不预览**：那里对 `.md` / `.html` 仍是逐行 diff，头部也不会留下预览控件——从文件
   视图带着一个 `.md` 切过来时，「源码 / 预览」开关与「在新标签页打开」都随正文一起收掉。图片
   走的是上面那条旧新对比，同样不是预览控件。
-- **渲染依赖缺失时 Markdown 预览入口不出现**，源码与语法高亮照旧。`markdown` 与 `pygments`
+- **渲染依赖缺失时 Markdown 预览入口不出现**，源码与语法高亮照旧。`markdown-it-py`、`mdit-py-plugins`、`PyYAML` 与 `pygments`
   一样是显式声明的 dev 依赖；派生项目 `uv sync --no-dev` 之后查看器功能不缺失，只是 Markdown
   默认回到源码视图。
 - **256 KiB 上限只约束文本**：HTML/SVG 在 16 MiB 内仍可预览；超过它的 Markdown 与其它文本走大文件分支，不预览也不高亮。**图片
@@ -431,3 +431,28 @@ macOS 会将默认浏览器带到前台。有 macOS「自动化」权限时，Ed
 ### HTML / SVG 内嵌预览
 
 HTML 默认在 sandbox iframe 中显示，SVG 默认以图片显示并复用图片放大功能；两者均可切换源码并在新标签页打开。脚本禁用，HTML 相对资源仍经仓库范围校验。源码高亮与编辑保持 256 KiB 上限；超过该值且不超过 16 MiB 的 HTML/SVG 仅预览，源码页提示使用本地编辑器。超过 16 MiB 时显示大文件提示。
+
+### Markdown 兼容与元数据
+
+预览采用 markdown-it-py 的 CommonMark 解析，启用表格、删除线和任务清单，保留原始 HTML。
+表格分隔行按紧邻的上一行确定表头；前面多余的行仍显示为正文，与 VS Code 常见预览行为接近，
+不会自动修正源文件。Mermaid、相对引用和任务勾选写回继续沿用查看器原有处理。
+文档开头闭合的 YAML front matter 单独显示在可展开区域；解析失败时显示局部错误，正文继续渲染。
+未闭合的 `---` 块仍按 Markdown 正文解释。预览依赖 `markdown-it-py`、`mdit-py-plugins` 和
+`PyYAML`，均显式列入 dev 依赖；缺失时预览降级，源码仍可查看。
+
+#### 预览效果对照与验证边界
+
+目标参考是用户提供的 VS Code 截图：元数据错误局部显示，错位表头后面的内容仍能形成表格。
+参考图和实现图采用同类文档，但窗口宽度、字体和布局不同，不用于逐像素对比。
+
+![目标参考：VS Code 中的局部错误与表格](../prototypes/assets/zview-markdown-reference.png)
+
+![实际实现：ZView 中的局部错误与表格](../prototypes/assets/zview-markdown-implementation.png)
+
+实际截图层级为 **real user flow**：Chromium 无头浏览器从查看器生产首页深链接打开真实
+`SKILL.md`，通过真实 `/api/file` 与 `/api/markdown` 读取文件；无 mock、无注入 HTML。
+已检查默认浅色主题的 1280×960 与 1072×1000 两种桌面视口，图示为后者。
+断言包括元数据错误与正文同时可见、错位表格局部成表、错误区域无横向溢出。
+任务勾选写回、Mermaid 围栏转换和相对链接由真实 HTTP 回归测试覆盖；截图不代表 Mermaid
+浏览器绘图或所有交互均完成端到端验收。用户未单独确认人工验收。
