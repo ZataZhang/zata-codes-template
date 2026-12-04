@@ -11,9 +11,15 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: min(34%, 26rem) minmax(0, 1fr);
 }
+.history-layout.is-stacked.is-diff-collapsed {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
 .history-layout.is-stacked .history-branch-list { max-height: 50%; }
 .history-layout.is-stacked .history-detail-pane {
   container-type: size; overflow: auto; border-top: 1px solid var(--border); scrollbar-width: thin;
+}
+.history-layout.is-stacked.is-diff-collapsed .history-detail-pane {
+  container-type: normal; max-height: min(35vh, 20rem);
 }
 .history-layout.is-stacked .history-detail-split { display: block; height: auto; min-height: 100%; }
 .history-layout.is-stacked .history-info-pane { overflow: visible; padding: 0; }
@@ -35,9 +41,24 @@
 }
 .history-file-index > .history-files-label {
   display: flex; min-width: 0; height: calc(var(--history-file-index-height) - 2px);
-  align-items: center; gap: 9px; padding: 0 14px; color: var(--foreground);
+  align-items: center; gap: 9px; padding: 0 124px 0 14px; color: var(--foreground);
   font-size: 12px; cursor: pointer; list-style: none;
 }
+.history-diff-collapse {
+  position: absolute; top: 4px; right: 8px; z-index: 1;
+  display: inline-flex; min-height: 27px; align-items: center; gap: 5px;
+  border: 1px solid color-mix(in oklab, var(--ring) 35%, var(--border));
+  border-radius: 6px; background: var(--secondary);
+  padding: 2px 8px 2px 6px; color: var(--foreground); font-size: 11px; font-weight: 650;
+  white-space: nowrap; cursor: pointer;
+}
+.history-diff-collapse svg {
+  width: 16px; height: 16px; fill: none; stroke: var(--primary); stroke-width: 2.5;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.history-diff-collapse.is-collapsed svg { transform: rotate(180deg); }
+.history-diff-collapse:hover { background: color-mix(in oklab, var(--ring) 16%, var(--card)); }
+.history-diff-collapse:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .history-file-index > summary::-webkit-details-marker { display: none; }
 .history-file-index > summary::before {
   content: ""; flex: none; width: 6px; height: 6px; transform: rotate(-45deg);
@@ -58,6 +79,11 @@
 }
 .history-file-index .history-changed-file { min-height: 32px; }
 .history-file-index .history-file-path { white-space: normal; overflow-wrap: anywhere; }
+/* 聚焦目录时让文件列表占据详情面板，而不是覆盖在隐藏的 diff 上方。 */
+.history-detail-split.is-diff-collapsed .history-file-index .history-changed-files {
+  position: static; max-height: none; overflow: visible; border: 0; border-radius: 0;
+  box-shadow: none; padding: 8px 10px 18px;
+}
 
 .history-code-pane .history-change-heading { display: flex; min-width: 0; align-items: center; gap: 8px; }
 /* 长文件的标题在目录下方吸顶，到下一个文件时随原文件边界退出。 */
