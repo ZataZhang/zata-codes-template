@@ -1014,6 +1014,33 @@ def test_markdown_preview_rewrites_relative_references(
     assert raw_content_type.startswith("image/")
     assert raw_bytes == _IMAGE_SIGNATURE_BYTES
 
+    # 中文和空格由 Markdown 渲染器编码后，也必须能在同一真实入口读回文件。
+    docs_directory = running_view_server.repository_root / "docs"
+    image_path = docs_directory / "图表" / "首页 任务.svg"
+    image_path.parent.mkdir()
+    image_bytes = b'<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+    image_path.write_bytes(image_bytes)
+    (docs_directory / "中文 说明.md").write_text("# 中文说明\n", encoding="utf-8")
+    (docs_directory / "guide.md").write_text(
+        "![任务图](<图表/首页 任务.svg>)\n[说明](<中文 说明.md>)\n",
+        encoding="utf-8",
+    )
+
+    preview_status, preview_body = running_view_server.request("/api/markdown?path=docs/guide.md")
+    assert preview_status == 200
+    expected_image_url = "/raw/" + urllib.parse.quote("docs/图表/首页 任务.svg")
+    expected_document_url = "/?view=files&path=" + urllib.parse.quote("docs/中文 说明.md", safe="")
+    assert f'src="{expected_image_url}"' in preview_body["html"]
+    assert f'href="{expected_document_url}"' in preview_body["html"]
+    assert "%25E" not in preview_body["html"]
+
+    image_status, actual_image_bytes, image_content_type = running_view_server.request_bytes(
+        expected_image_url
+    )
+    assert image_status == 200
+    assert actual_image_bytes == image_bytes
+    assert image_content_type.startswith("image/svg+xml")
+
 
 def test_preview_descriptor_is_null_for_files_without_preview(
     running_view_server: RunningViewServer,
