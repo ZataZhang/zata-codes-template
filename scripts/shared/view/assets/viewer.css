@@ -854,7 +854,7 @@ body.is-resizing-history, body.is-resizing-history * { cursor: col-resize !impor
 .preview.markdown p { margin: .75em 0; }
 .preview.markdown ul, .preview.markdown ol { margin: .75em 0; padding-left: 1.7em; }
 .preview.markdown li { margin: .25em 0; }
-.preview.markdown ul.task-list { list-style: none; padding-left: 1.45em; }
+.preview.markdown ul.task-list, .preview.markdown ul.contains-task-list { list-style: none; padding-left: 1.45em; }
 .preview.markdown .task-list-item input[type="checkbox"] {
   width: 13px; height: 13px; margin: 0 .45em .1em -1.45em; accent-color: var(--primary);
   vertical-align: middle; cursor: pointer;
@@ -1018,3 +1018,11 @@ body.is-resizing-history, body.is-resizing-history * { cursor: col-resize !impor
 
 /* 文档独立滚动。 */
 .document-preview { display: block; width: 100%; height: 100%; min-height: 70vh; border: 0; background: white; }
+
+/* 元数据独立于正文展示，解析失败不阻断后续预览。 */
+.preview.markdown .frontmatter,
+.preview.markdown .frontmatter-error { border: 1px solid var(--border); padding: 12px; margin-bottom: 20px; border-radius: var(--radius); }
+.preview.markdown .frontmatter summary { cursor: pointer; color: var(--muted-foreground); }
+.preview.markdown .frontmatter-error { border-inline-start: 4px solid var(--destructive); background: var(--del); }
+.preview.markdown .frontmatter-error strong { color: var(--destructive); }
+.preview.markdown .frontmatter-error pre { white-space: pre-wrap; overflow-wrap: anywhere; }

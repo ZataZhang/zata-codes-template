@@ -8,7 +8,7 @@ Markdown 渲染完之后还会过一道 :func:`rebase_relative_references`：正
 浏览器眼里是相对**查看器页面**（``/``）的，得改写成能真正取到字节的地址；至于那个地址长
 什么样（``/raw/`` 还是查看器的直达链接）由调用方给的回调决定，本模块不认识任何路由。
 
-两个渲染器都按「缺失即降级」处理显式声明的 dev 依赖（``pygments`` / ``markdown``）：派生
+两个渲染器都按「缺失即降级」处理显式声明的 dev 依赖（``pygments`` / ``markdown-it-py``）：派生
 项目做 ``uv sync --no-dev`` 时高亮与预览消失，查看器其余功能不缺失。import 必须留在函数
 里——``launch.py`` 的 import 闭包只能含标准库加同目录兄弟模块（见
 ``tests/guards/shared/test_view_launch_entry.py``），提到模块顶层会让 ``just view`` 在
@@ -24,10 +24,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-#: Markdown 预览启用的扩展：围栏代码、表格、任务清单，以及列表缩进不按 4 空格误判为代码块。
-#: 刻意不启用 ``codehilite``——那会引入第二套 Pygments 产出，与 :func:`highlight_source_lines`
-#: 的行级高亮 CSS 抢同一批短类名。
-_MARKDOWN_EXTENSIONS = ("fenced_code", "tables", "sane_lists")
+#: 只识别文档开头且已闭合的元数据，正文分隔线保留 Markdown 语义。
+_MARKDOWN_FRONTMATTER_PATTERN = re.compile(
+    r"\A\ufeff?---[ \t]*\r?\n(?P<metadata>.*?)(?:^---[ \t]*\r?$|^\.\.\.[ \t]*\r?$)\n?",
+    re.MULTILINE | re.DOTALL,
+)
 
 #: Pygments 认不出来的仓库惯用文件名，映射到显式指定的词法器别名与展示标签。
 #:
@@ -61,8 +62,8 @@ _REFERENCE_ATTRIBUTE_PATTERN = re.compile(r"(\b(src|href)\s*=\s*)(?:\"([^\"]*)\"
 #: 一个都不重写。
 _ABSOLUTE_REFERENCE_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 
-#: ``fenced_code`` 为 mermaid 围栏产出的确切形态。`class` 取值由 python-markdown 的
-#: ``lang_prefix`` 决定（默认 ``language-``），这里跟着默认值走——改前缀要一起改。
+#: markdown-it 的 fence 渲染器为 mermaid 围栏产出的确切形态。`class` 取值由
+#: ``langPrefix`` 决定（默认 ``language-``），这里跟着默认值走——改前缀要一起改。
 _MERMAID_FENCE_PATTERN = re.compile(
     r'<pre><code class="language-mermaid">(?P<source>.*?)</code></pre>', re.DOTALL
 )
@@ -159,7 +160,7 @@ def highlight_source_lines(source_text: str, relative_path: str) -> HighlightedS
 def render_markdown_document(source_text: str) -> str | None:
     """把 Markdown 正文渲染成 HTML 片段。
 
-    ``markdown`` 按 :func:`highlight_source_lines` 里 pygments 同一条口径处理：显式声明
+    ``markdown-it-py`` 按 :func:`highlight_source_lines` 里 pygments 同一条口径处理：显式声明
     的 dev 依赖，但缺失即降级——派生项目做 ``uv sync --no-dev`` 时预览入口不出现，源码
     高亮照旧。
 
@@ -176,16 +177,51 @@ def render_markdown_document(source_text: str) -> str | None:
         str | None: 渲染后的 HTML 片段；依赖缺失时为 ``None``。
     """
     try:
-        import markdown
-        import pymdownx.tasklist as tasklist
+        import yaml
+        from markdown_it import MarkdownIt
+        from mdit_py_plugins.tasklists import tasklists_plugin
     except ImportError:
         return None
-    rendered_html = markdown.markdown(
-        source_text,
-        extensions=[*_MARKDOWN_EXTENSIONS, tasklist.TasklistExtension()],
+    metadata_text, body_text = _split_markdown_frontmatter(source_text)
+    metadata_html = ""
+    if metadata_text is not None:
+        try:
+            yaml.safe_load(metadata_text)
+        except (yaml.YAMLError, ValueError) as parse_error:
+            metadata_html = (
+                '<aside class="frontmatter-error" role="alert">'
+                "<strong>Failed to parse front matter</strong>"
+                f"<pre>{html.escape(str(parse_error))}</pre></aside>"
+            )
+        else:
+            metadata_html = (
+                '<details class="frontmatter"><summary>Front matter</summary>'
+                f"<pre>{html.escape(metadata_text)}</pre></details>"
+            )
+    markdown_parser = (
+        MarkdownIt("commonmark", {"html": True, "xhtmlOut": True})
+        .enable(["table", "strikethrough"])
+        .use(tasklists_plugin)
     )
-    rendered_html = _annotate_markdown_task_checkboxes(rendered_html, source_text)
-    return _turn_mermaid_fences_into_diagram_blocks(rendered_html)
+    # 保留既有纯片段引用的原文约定，其余 URL 继续由解析器规范化。
+    normalize_link = markdown_parser.normalizeLink
+    markdown_parser.normalizeLink = lambda reference: (
+        reference if reference.startswith("#") else normalize_link(reference)
+    )
+    rendered_html = markdown_parser.render(body_text)
+    annotated_html = _annotate_markdown_task_checkboxes(rendered_html, source_text)
+    return metadata_html + _turn_mermaid_fences_into_diagram_blocks(annotated_html)
+
+
+def _split_markdown_frontmatter(source_text: str) -> tuple[str | None, str]:
+    """提取元数据，保留空行以维持任务写回的源码行号。"""
+    frontmatter_match = _MARKDOWN_FRONTMATTER_PATTERN.match(source_text)
+    if frontmatter_match is None:
+        return None, source_text
+    body_text = (
+        "\n" * frontmatter_match.group(0).count("\n") + source_text[frontmatter_match.end() :]
+    )
+    return frontmatter_match.group("metadata"), body_text
 
 
 def find_markdown_task_checkbox_positions(
@@ -203,7 +239,8 @@ def find_markdown_task_checkbox_positions(
     active_fence_character = ""
     active_fence_length = 0
     active_fence_close_pattern: re.Pattern[str] | None = None
-    for line_index, source_line in enumerate(source_text.splitlines()):
+    _, body_text = _split_markdown_frontmatter(source_text)
+    for line_index, source_line in enumerate(body_text.splitlines()):
         if active_fence_character:
             if active_fence_close_pattern and active_fence_close_pattern.match(source_line):
                 active_fence_character = ""
@@ -297,17 +334,15 @@ def _annotate_markdown_task_checkboxes(rendered_html: str, source_text: str) -> 
 def _turn_mermaid_fences_into_diagram_blocks(rendered_html: str) -> str:
     """把 mermaid 围栏换成 ``<pre class="mermaid">``，交给页面里的 mermaid.js 去画。
 
-    刻意不做成 python-markdown 的 treeprocessor：``fenced_code`` 造出的 ``pre``/``code``
-    在 preprocessor 阶段就进了 ``htmlStash``，treeprocessor 根本看不到那棵子树。这里改成
-    在渲染完成的片段上做一次定点替换，只认 ``fenced_code`` 自己产出的那个确切形态——代码块
-    正文已被转义，里面不可能出现 ``</code></pre>``，因此非贪婪匹配必定停在该围栏的结尾。
+    在渲染完成的片段上定点替换 markdown-it fence 渲染器的输出；正文已经转义，
+    不会包含原始的 ``</code></pre>``，因此匹配会停在代码块结尾。
 
     围栏正文**原样留在 ``<pre>`` 里**（仍是转义后的文本）：mermaid 读的是 ``textContent``，
     ``&gt;`` 在浏览器里解回来还是 ``>``。页面拿不到 mermaid、或图本身渲染失败时，留在那里的
     就是一个普通代码块——降级方向与其它预览一致。
 
     Args:
-        rendered_html (str): :func:`render_markdown_document` 里 python-markdown 的产出。
+        rendered_html (str): :func:`render_markdown_document` 里 markdown-it 的产出。
 
     Returns:
         str: 围栏已替换的 HTML 片段。
