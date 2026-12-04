@@ -450,11 +450,6 @@ import { buildHistoryActionButton, createHistoryDetail } from "./history-detail.
       for (const historyPage of historyState.historyPages) {
         const pageSection = document.createElement("div");
         pageSection.className = "history-page";
-        const firstCommitNumber = historyPage.offset + 1;
-        const lastCommitNumber = historyPage.offset + historyPage.commit_count;
-        const pageHeading = document.createElement("h2");
-        pageHeading.textContent = `提交 ${firstCommitNumber}–${lastCommitNumber}`;
-        pageSection.append(pageHeading);
         let isFirstHistoryCommit = historyPage.offset === 0;
         for (const historyRow of historyPage.rows) {
           if (historyRow.kind === "commit") {

@@ -48,6 +48,7 @@ export function createHistoryDetail(historyContext, infoSeparator) {
   infoPane.setAttribute("aria-label", "提交信息与改动文件");
   const codePane = document.createElement("section");
   codePane.className = "history-code-pane";
+  codePane.id = "history-code-pane";
   codePane.setAttribute("aria-label", "文件改动");
   split.append(infoPane, infoSeparator, codePane);
   element.append(split);
@@ -61,6 +62,9 @@ export function createHistoryDetail(historyContext, infoSeparator) {
   let pausedPosition;
   let fileIndex;
   let currentPathLabel;
+  let collapseButton;
+  let collapseButtonLabel;
+  let codeCollapsed = false;
   let scrollFrame = 0;
   const fileButtons = new Map();
   const sections = new Map();
@@ -191,6 +195,11 @@ export function createHistoryDetail(historyContext, infoSeparator) {
     if (!section) {
       return;
     }
+    if (codeCollapsed) {
+      codeCollapsed = false;
+      syncCodeCollapse();
+      diffs.observeSections(element, sections);
+    }
     fileIndex.open = false;
     codePane.classList.add("has-file-jump");
     selectPath(changedFile.path);
@@ -199,6 +208,20 @@ export function createHistoryDetail(historyContext, infoSeparator) {
       section.querySelector("h3").focus({ preventScroll: true });
     }
     void diffs.showFile(section.querySelector(".history-diff-content"), changedFile);
+  }
+
+  /** 同步竖屏文件目录与逐行改动的显示状态。 */
+  function syncCodeCollapse() {
+    const collapsed = isStacked && codeCollapsed;
+    split.classList.toggle("is-diff-collapsed", collapsed);
+    element.parentElement?.classList.toggle("is-diff-collapsed", collapsed);
+    codePane.hidden = collapsed;
+    if (collapseButton) {
+      collapseButton.classList.toggle("is-collapsed", collapsed);
+      collapseButtonLabel.textContent = collapsed ? "展开改动" : "收起改动";
+      collapseButton.setAttribute("aria-expanded", String(!collapsed));
+    }
+    if (collapsed) fileIndex.open = true;
   }
 
   /** 创建文件清单；窄屏使用原生折叠控件，宽屏列表常驻。 */
@@ -244,17 +267,45 @@ export function createHistoryDetail(historyContext, infoSeparator) {
       list.append(button);
     }
     index.append(label, list);
+    if (isStacked) {
+      collapseButton = document.createElement("button");
+      collapseButton.type = "button";
+      collapseButton.className = "history-diff-collapse";
+      collapseButton.setAttribute("aria-controls", codePane.id);
+      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      icon.setAttribute("viewBox", "0 0 16 16");
+      icon.setAttribute("aria-hidden", "true");
+      const chevron = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      chevron.setAttribute("d", "m3 10 5-5 5 5");
+      icon.append(chevron);
+      collapseButtonLabel = document.createElement("span");
+      collapseButton.append(icon, collapseButtonLabel);
+      collapseButton.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        codeCollapsed = !codeCollapsed;
+        syncCodeCollapse();
+        if (codeCollapsed) {
+          diffs.disconnect();
+          fileIndex.scrollIntoView({ block: "start" });
+        } else {
+          fileIndex.open = false;
+          diffs.observeSections(element, sections);
+        }
+      });
+      label.append(collapseButton);
+    }
     return index;
   }
 
   // 标题以下第一段仍可见的文件就是当前阅读位置。按 DOM 顺序二分查找，避免每帧遍历长清单。
   element.addEventListener("scroll", () => {
-    if (!isStacked || !orderedSections.length || scrollFrame) {
+    if (!isStacked || codeCollapsed || !orderedSections.length || scrollFrame) {
       return;
     }
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = 0;
-      if (!element.isConnected || !orderedSections.length) {
+      if (!element.isConnected || codeCollapsed || !orderedSections.length) {
         return;
       }
       const top = element.getBoundingClientRect().top + fileIndex.offsetHeight + 2;
@@ -289,7 +340,7 @@ export function createHistoryDetail(historyContext, infoSeparator) {
         codePane.scrollTop = pausedPosition.code;
         pausedPosition = null;
         if (isStacked) {
-          diffs.observeSections(element, sections);
+          if (!codeCollapsed) diffs.observeSections(element, sections);
         } else {
           const content = codePane.querySelector(".history-diff-content");
           if (content) {
@@ -317,8 +368,13 @@ export function createHistoryDetail(historyContext, infoSeparator) {
     orderedSections = [];
     currentPathLabel = null;
     fileIndex = null;
+    collapseButton = null;
+    collapseButtonLabel = null;
     infoPane.replaceChildren();
     codePane.replaceChildren();
+    codePane.hidden = false;
+    split.classList.remove("is-diff-collapsed");
+    element.parentElement?.classList.remove("is-diff-collapsed");
     codePane.classList.remove("has-file-jump");
     split.replaceChildren(infoPane, infoSeparator, codePane);
     element.scrollTop = 0;
@@ -356,6 +412,7 @@ export function createHistoryDetail(historyContext, infoSeparator) {
       [changedFile.path, changedFile.old_path].some((path) => path?.toLowerCase().includes(filter))
     );
     fileIndex = buildFileIndex(matchingFiles);
+    syncCodeCollapse();
     if (isStacked) {
       split.insertBefore(fileIndex, codePane);
     } else {
@@ -391,11 +448,11 @@ export function createHistoryDetail(historyContext, infoSeparator) {
       codePane.append(section);
     }
     orderedSections = Array.from(sections.values());
-    diffs.observeSections(element, sections);
-    if (becameStacked && selectedFile && selectedFile !== matchingFiles[0]) {
+    if (!codeCollapsed) diffs.observeSections(element, sections);
+    if (!codeCollapsed && becameStacked && selectedFile && selectedFile !== matchingFiles[0]) {
       jumpToFile(selectedFile, false);
     } else {
-      selectPath(matchingFiles[0].path);
+      selectPath(selectedFile?.path || matchingFiles[0].path);
     }
   }
 

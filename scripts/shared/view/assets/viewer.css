@@ -572,11 +572,6 @@ body.is-resizing-history, body.is-resizing-history * { cursor: col-resize !impor
 .history-merge-target:focus-visible { border-color: var(--ring); outline: none; }
 .history-graph-list { min-height: 0; flex: 1; overflow: auto; background: var(--card); }
 .history-page { overflow: hidden; background: var(--card); }
-.history-page + .history-page { border-top: 1px solid var(--border); }
-.history-page h2 {
-  margin: 0; border-bottom: 1px solid var(--border); padding: 7px 12px;
-  color: var(--muted-foreground); font-size: 10.5px; font-weight: 600;
-}
 .history-commit-row {
   display: grid; width: 100%; min-height: 30px;
   grid-template-columns: max-content minmax(0, 1fr) auto auto;
