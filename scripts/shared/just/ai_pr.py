@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -509,12 +511,7 @@ class PullRequestDelivery:
         self._git("fetch", remote_name, self.default_branch)
         base_ref = f"refs/remotes/{remote_name}/{self.default_branch}"
         if self.root.resolve() != self.primary_worktree_path.resolve():
-            work_branch_name = self._git("branch", "--show-current")
-            self.journal.append("stayed_in_worktree", branch=work_branch_name)
-            print(
-                f"PR merged; staying on {work_branch_name} in the isolated worktree. "
-                "The primary worktree checkout was left unchanged."
-            )
+            self._cleanup_merged_worktree(pull_request, head_sha)
             return
 
         local_default = subprocess.run(
@@ -535,6 +532,117 @@ class PullRequestDelivery:
             self._git("switch", "--track", "-c", self.default_branch, base_ref)
         self.journal.append("returned_to_default", branch=self.default_branch)
         print(f"PR merged; returned to updated {self.default_branch}.")
+
+    def _cleanup_merged_worktree(self, pull_request: dict[str, Any], head_sha: str) -> None:
+        """只在合并内容与本地一致且没有其他进程占用时清理本次工作树。"""
+        assert self.journal is not None
+        branch_name = self._git("branch", "--show-current")
+        merge_sha = (pull_request.get("mergeCommit") or {}).get("oid")
+        reason = ""
+        if not branch_name:
+            reason = "worktree is detached"
+        elif not merge_sha:
+            reason = "GitHub did not report the merge commit"
+        elif self._git("rev-parse", f"{merge_sha}^{{tree}}") != self._git(
+            "rev-parse", f"{head_sha}^{{tree}}"
+        ):
+            reason = "merged file tree differs from the delivered head"
+        elif self._changed_paths():
+            reason = "worktree contains local changes"
+        elif shutil.which("lsof") is None:
+            reason = "lsof is unavailable, so process usage cannot be checked"
+        else:
+            process_check = subprocess.run(
+                ["lsof", "-t", "+D", str(self.root)],
+                cwd=self.primary_worktree_path,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if process_check.returncode not in {0, 1}:
+                reason = "process usage check failed"
+            else:
+                own_processes = {os.getpid(), os.getppid()}
+                for process_id in process_check.stdout.splitlines():
+                    if not process_id.isdecimal():
+                        continue
+                    process_details = subprocess.run(
+                        ["ps", "-p", process_id, "-o", "ppid=", "-o", "comm="],
+                        cwd=self.primary_worktree_path,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    process_fields = process_details.stdout.split()
+                    if len(process_fields) < 2:
+                        continue
+                    if process_fields[1].endswith("just"):
+                        own_processes.add(int(process_id))
+                    elif process_fields[1].endswith("bash"):
+                        parent_details = subprocess.run(
+                            ["ps", "-p", process_fields[0], "-o", "comm="],
+                            cwd=self.primary_worktree_path,
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        if parent_details.stdout.strip().endswith("just"):
+                            own_processes.add(int(process_id))
+                active_processes = {
+                    int(process_id)
+                    for process_id in process_check.stdout.splitlines()
+                    if process_id.isdecimal() and int(process_id) not in own_processes
+                }
+                if active_processes:
+                    process_details = subprocess.run(
+                        [
+                            "ps",
+                            "-p",
+                            ",".join(map(str, sorted(active_processes))),
+                            "-o",
+                            "pid=,ppid=,comm=",
+                        ],
+                        cwd=self.primary_worktree_path,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    reason = f"worktree is used by process(es) {process_details.stdout.strip()}"
+        if reason:
+            self.journal.append("cleanup_deferred", branch=branch_name, reason=reason)
+            print(
+                f"PR merged; cleanup deferred: {reason}. "
+                f"Close users of {self.root}, check git status there, then remove "
+                f"that worktree and branch {branch_name}."
+            )
+            return
+        removal = subprocess.run(
+            ["git", "worktree", "remove", str(self.root)],
+            cwd=self.primary_worktree_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if removal.returncode:
+            reason = removal.stderr.strip() or "git worktree remove failed"
+            self.journal.append("cleanup_deferred", branch=branch_name, reason=reason)
+            print(f"PR merged; cleanup deferred: {reason}. Remove {self.root} when safe.")
+            return
+        branch_removal = subprocess.run(
+            ["git", "branch", "-D", branch_name],
+            cwd=self.primary_worktree_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if branch_removal.returncode:
+            reason = branch_removal.stderr.strip() or "local branch deletion failed"
+            self.journal.append("cleanup_deferred", branch=branch_name, reason=reason)
+            print(f"PR merged; worktree removed, but branch {branch_name} remains: {reason}.")
+            return
+        self.root = self.primary_worktree_path
+        self.journal.append("worktree_cleaned", branch=branch_name)
+        print(f"PR merged; removed isolated worktree and branch {branch_name}.")
 
 
 def main() -> int:
