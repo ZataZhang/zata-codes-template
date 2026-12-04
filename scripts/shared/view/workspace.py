@@ -97,6 +97,7 @@ from urllib.parse import quote
 import filesystem
 import instance
 import rendering
+import repository_link
 import revisions
 from inline_diff import highlight_changed_lines
 from workspace_read import (
@@ -267,6 +268,11 @@ def build_info_payload(repository_root: Path, *, git_available: bool = True) -> 
             "view_root_path": str(repository_root),
             "repo_name": repository_root.name,
             "branch": _read_current_branch_name(repository_root) if git_available else "",
+            "remote_web_url": (
+                repository_link.read_default_remote_web_url(repository_root)
+                if git_available
+                else ""
+            ),
             "git_available": git_available,
             "limits": {
                 "max_file_bytes": MAX_FILE_BYTES,

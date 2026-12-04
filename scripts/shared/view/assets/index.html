@@ -12,12 +12,22 @@
 <div class="app">
   <!-- 顶部工具条 -->
   <header class="surface topbar">
-    <button type="button" class="repo" id="project-picker" popovertarget="project-menu"
-            title="切换项目" disabled>
-      <img class="repo-mark" src="/assets/zview-mark.svg" alt="" width="24" height="24">
-      <span id="repo-name">本仓库</span>
-      <span class="project-chevron" aria-hidden="true"></span>
-    </button>
+    <div class="repo-control">
+      <button type="button" class="repo" id="project-picker" popovertarget="project-menu"
+              title="切换项目" disabled>
+        <img class="repo-mark" src="/assets/zview-mark.svg" alt="" width="24" height="24">
+        <span id="repo-name">本仓库</span>
+        <span class="project-chevron" aria-hidden="true"></span>
+      </button>
+      <a class="remote-link" id="remote-link" target="_blank" rel="noopener noreferrer"
+         aria-label="打开远程仓库" title="打开远程仓库" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <line x1="10" y1="14" x2="21" y2="3"></line>
+        </svg>
+      </a>
+    </div>
     <nav id="project-menu" popover aria-label="切换项目">
       <div class="project-menu-title">切换项目</div>
       <div id="project-options"></div>

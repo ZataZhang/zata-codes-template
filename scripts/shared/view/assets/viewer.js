@@ -90,6 +90,7 @@
 
   const elements = {
     repoName: document.getElementById("repo-name"),
+    remoteLink: document.getElementById("remote-link"),
     branchChip: document.getElementById("branch-chip"),
     branchPicker: document.getElementById("branch-picker"),
     tabFiles: document.getElementById("tab-files"),
@@ -260,7 +261,7 @@
 
   /**
    * 应用服务端返回的工作区信息，并按是否有 Git 同步可用视图。
-   * @param {{view_root_path?: string, repo_name: string, branch: string, git_available?: boolean}} workspaceInfo 工作区信息。
+   * @param {{view_root_path?: string, repo_name: string, branch: string, git_available?: boolean, remote_web_url?: string}} workspaceInfo 工作区信息。
    */
   function applyWorkspaceInfo(workspaceInfo) {
     viewState.gitAvailable = workspaceInfo.git_available !== false;
@@ -270,6 +271,12 @@
       viewState.historicalCommitContext = null;
     }
     elements.repoName.textContent = workspaceInfo.repo_name;
+    elements.remoteLink.hidden = !workspaceInfo.remote_web_url;
+    if (workspaceInfo.remote_web_url) {
+      elements.remoteLink.href = workspaceInfo.remote_web_url;
+    } else {
+      elements.remoteLink.removeAttribute("href");
+    }
     applyRepositoryTint(workspaceInfo.repo_name);
     elements.branchChip.textContent = workspaceInfo.branch;
     elements.branchChip.hidden = !viewState.gitAvailable;
