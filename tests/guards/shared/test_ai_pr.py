@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -53,7 +54,7 @@ def test_auto_merge_returns_to_updated_default_and_preserves_input(tmp_path: Pat
     assert events[-1]["event"] == "returned_to_default"
 
 
-def test_auto_merge_from_linked_worktree_stays_there_and_preserves_primary(
+def test_auto_merge_from_linked_worktree_cleans_up_and_preserves_primary(
     tmp_path: Path,
 ) -> None:
     harness = make_harness(tmp_path)
@@ -79,17 +80,35 @@ def test_auto_merge_from_linked_worktree_stays_there_and_preserves_primary(
     assert harness.git("rev-parse", "HEAD") == primary_head_sha
     assert harness.git("status", "--porcelain") == primary_status
     assert (harness.root / "feature.txt").read_text(encoding="utf-8") == primary_file_contents
-    assert (
-        harness.git("branch", "--show-current", cwd=linked_worktree_path) == "feature/isolated-pr"
-    )
-    assert "staying on feature/isolated-pr" in completion.stdout
+    assert not linked_worktree_path.exists()
+    assert "feature/isolated-pr" not in harness.git("branch", "--list")
+    assert "removed isolated worktree" in completion.stdout
 
     journal_files = list((harness.root / ".git/ai-pr").glob("*/events.jsonl"))
     events = [
         json.loads(line) for line in journal_files[0].read_text(encoding="utf-8").splitlines()
     ]
-    assert events[-1]["event"] == "stayed_in_worktree"
+    assert events[-1]["event"] == "worktree_cleaned"
     assert events[-1]["branch"] == "feature/isolated-pr"
+
+
+def test_merged_worktree_in_use_is_retained_with_actionable_reason(tmp_path: Path) -> None:
+    """外部进程占用时保留工作树和分支，明确报告占用原因。"""
+    harness = make_harness(tmp_path)
+    linked_worktree_path = tmp_path / "occupied"
+    harness.git("worktree", "add", "-b", "feature/occupied", str(linked_worktree_path), "main")
+    (linked_worktree_path / "feature.txt").write_text("occupied change\n", encoding="utf-8")
+    occupant = subprocess.Popen(["sleep", "30"], cwd=linked_worktree_path)
+    try:
+        completion = harness.deliver(delivery_context(), cwd=linked_worktree_path)
+    finally:
+        occupant.terminate()
+        occupant.wait(timeout=5)
+    assert completion.returncode == 0, completion.stderr
+    assert "cleanup deferred: worktree is used" in completion.stdout
+    assert linked_worktree_path.exists()
+    assert "feature/occupied" in harness.git("branch", "--list")
+    assert harness.state()["prs"]["2"]["state"] == "MERGED"
 
 
 def test_multiple_rounds_reuse_issue_pr_and_keep_failed_observations(tmp_path: Path) -> None:
