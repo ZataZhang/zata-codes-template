@@ -65,6 +65,13 @@ export function createHistoryDetail(historyContext, infoSeparator) {
   let collapseButton;
   let collapseButtonLabel;
   let codeCollapsed = false;
+  const collapseStorageKey = "zview.history.diffCollapsed";
+  try {
+    // zview 重启后可能更换端口，同一主机的 Cookie 可继续恢复偏好。
+    codeCollapsed = document.cookie.split("; ").includes(collapseStorageKey + "=true");
+  } catch {
+    // 浏览器禁用存储时仍可在当前页面切换。
+  }
   let scrollFrame = 0;
   const fileButtons = new Map();
   const sections = new Map();
@@ -196,8 +203,7 @@ export function createHistoryDetail(historyContext, infoSeparator) {
       return;
     }
     if (codeCollapsed) {
-      codeCollapsed = false;
-      syncCodeCollapse();
+      setCodeCollapsed(false);
       diffs.observeSections(element, sections);
     }
     fileIndex.open = false;
@@ -210,9 +216,20 @@ export function createHistoryDetail(historyContext, infoSeparator) {
     void diffs.showFile(section.querySelector(".history-diff-content"), changedFile);
   }
 
-  /** 同步竖屏文件目录与逐行改动的显示状态。 */
+  /** 保存用户选择，并立即更新当前布局。 */
+  function setCodeCollapsed(collapsed) {
+    codeCollapsed = collapsed;
+    try {
+      document.cookie = `${collapseStorageKey}=${collapsed}; Path=/; Max-Age=34560000; SameSite=Strict`;
+    } catch {
+      // 存储不可用时保留内存中的选择。
+    }
+    syncCodeCollapse();
+  }
+
+  /** 同步文件目录与逐行改动的显示状态。 */
   function syncCodeCollapse() {
-    const collapsed = isStacked && codeCollapsed;
+    const collapsed = codeCollapsed;
     split.classList.toggle("is-diff-collapsed", collapsed);
     element.parentElement?.classList.toggle("is-diff-collapsed", collapsed);
     codePane.hidden = collapsed;
@@ -221,7 +238,7 @@ export function createHistoryDetail(historyContext, infoSeparator) {
       collapseButtonLabel.textContent = collapsed ? "展开改动" : "收起改动";
       collapseButton.setAttribute("aria-expanded", String(!collapsed));
     }
-    if (collapsed) fileIndex.open = true;
+    if (collapsed && isStacked) fileIndex.open = true;
   }
 
   /** 创建文件清单；窄屏使用原生折叠控件，宽屏列表常驻。 */
@@ -259,6 +276,7 @@ export function createHistoryDetail(historyContext, infoSeparator) {
         if (isStacked) {
           jumpToFile(changedFile);
         } else {
+          if (codeCollapsed) setCodeCollapsed(false);
           selectPath(changedFile.path);
           showSingleFile(changedFile);
         }
@@ -267,34 +285,36 @@ export function createHistoryDetail(historyContext, infoSeparator) {
       list.append(button);
     }
     index.append(label, list);
-    if (isStacked) {
-      collapseButton = document.createElement("button");
-      collapseButton.type = "button";
-      collapseButton.className = "history-diff-collapse";
-      collapseButton.setAttribute("aria-controls", codePane.id);
-      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      icon.setAttribute("viewBox", "0 0 16 16");
-      icon.setAttribute("aria-hidden", "true");
-      const chevron = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      chevron.setAttribute("d", "m3 10 5-5 5 5");
-      icon.append(chevron);
-      collapseButtonLabel = document.createElement("span");
-      collapseButton.append(icon, collapseButtonLabel);
-      collapseButton.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        codeCollapsed = !codeCollapsed;
-        syncCodeCollapse();
-        if (codeCollapsed) {
-          diffs.disconnect();
-          fileIndex.scrollIntoView({ block: "start" });
-        } else {
-          fileIndex.open = false;
-          diffs.observeSections(element, sections);
-        }
-      });
-      label.append(collapseButton);
-    }
+    collapseButton = document.createElement("button");
+    collapseButton.type = "button";
+    collapseButton.className = "history-diff-collapse";
+    collapseButton.setAttribute("aria-controls", codePane.id);
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("viewBox", "0 0 16 16");
+    icon.setAttribute("aria-hidden", "true");
+    const chevron = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    chevron.setAttribute("d", "m3 10 5-5 5 5");
+    icon.append(chevron);
+    collapseButtonLabel = document.createElement("span");
+    collapseButton.append(icon, collapseButtonLabel);
+    collapseButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setCodeCollapsed(!codeCollapsed);
+      if (!isStacked) {
+        const selectedFile = matchingFiles.find((file) => file.path === selectedPath);
+        if (!codeCollapsed && selectedFile) showSingleFile(selectedFile);
+        return;
+      }
+      if (codeCollapsed) {
+        diffs.disconnect();
+        fileIndex.scrollIntoView({ block: "start" });
+      } else {
+        fileIndex.open = false;
+        diffs.observeSections(element, sections);
+      }
+    });
+    label.append(collapseButton);
     return index;
   }
 
@@ -343,7 +363,7 @@ export function createHistoryDetail(historyContext, infoSeparator) {
           if (!codeCollapsed) diffs.observeSections(element, sections);
         } else {
           const content = codePane.querySelector(".history-diff-content");
-          if (content) {
+          if (!codeCollapsed && content) {
             void diffs.showFile(content, { path: selectedPath });
           }
         }
@@ -425,7 +445,7 @@ export function createHistoryDetail(historyContext, infoSeparator) {
     const selectedFile = matchingFiles.find((changedFile) => changedFile.path === selectedPath);
     if (!isStacked) {
       if (selectedFile) {
-        showSingleFile(selectedFile);
+        if (!codeCollapsed) showSingleFile(selectedFile);
       } else {
         codePane.append(buildHistoryMessage("从筛选结果中选择一个文件查看改动。"));
       }

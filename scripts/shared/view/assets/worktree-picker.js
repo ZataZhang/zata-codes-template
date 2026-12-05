@@ -56,6 +56,18 @@
           const branchOptionNode = document.createElement("option");
           branchOptionNode.value = worktreeOption.id;
           branchOptionNode.textContent = worktreeOption.label;
+          const creationTime = Number.isFinite(worktreeOption.created_at)
+            ? new Date(worktreeOption.created_at * 1000).toLocaleString()
+            : "无创建记录";
+          const detailText = [
+            worktreeOption.label,
+            `分支创建时间：${creationTime}`,
+            `工作区：${worktreeOption.path || "未知"}`,
+            `HEAD：${worktreeOption.head || "未知"}`,
+          ].join("\n");
+          branchOptionNode.dataset.details = detailText;
+          branchOptionNode.setAttribute("aria-description", detailText);
+          if (!CSS.supports("appearance", "base-select")) branchOptionNode.title = detailText;
           return branchOptionNode;
         });
         pickerConfiguration.branchPicker.replaceChildren(...branchOptionNodes);

@@ -6,6 +6,17 @@
   .history-splitter { display: none; }
 }
 
+.history-layout:not(.is-stacked) .history-detail-split.is-diff-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.history-detail-split.is-diff-collapsed > .history-splitter { display: none; }
+.history-info-pane .history-files-label {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+}
+.history-info-pane .history-diff-collapse { position: static; }
+.history-info-pane .history-diff-collapse svg { transform: rotate(90deg); }
+.history-info-pane .history-diff-collapse.is-collapsed svg { transform: rotate(-90deg); }
+
 .history-layout.is-stacked {
   --history-file-index-height: 36px;
   grid-template-columns: minmax(0, 1fr);

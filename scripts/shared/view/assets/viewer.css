@@ -178,6 +178,17 @@ button, input, select { font: inherit; color: inherit; }
     box-shadow: 0 10px 24px #19223821;
   }
   .branch-picker option { padding: 6px 9px; border-radius: 6px; overflow-wrap: anywhere; }
+  .branch-picker option:is(:hover, :focus-visible) {
+    anchor-name: --branch-detail-row;
+  }
+  .branch-picker option:is(:hover, :focus-visible)::after {
+    content: attr(data-details); position: fixed; position-anchor: --branch-detail-row;
+    left: calc(anchor(right) + 12px); top: anchor(top); position-try-fallbacks: flip-block, flip-inline;
+    width: max-content; max-width: min(340px, 42vw); padding: 10px 12px;
+    border: 1px solid var(--border); border-radius: 9px; background: var(--background);
+    box-shadow: 0 6px 20px #19223821; white-space: pre-line; overflow-wrap: anywhere;
+    pointer-events: none; font: 12px/1.5 var(--mono); color: var(--foreground);
+  }
   .branch-picker option:checked { background: var(--card); font-weight: 650; }
   .branch-picker option:hover, .branch-picker option:focus-visible { background: var(--secondary); }
   .branch-picker:open + .branch-chevron { transform: rotate(225deg); margin-top: 3px; }

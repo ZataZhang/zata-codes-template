@@ -88,7 +88,8 @@ def build_worktree_options_payload(repository_root: Path) -> workspace_read.Work
     except (OSError, RuntimeError, ValueError, workspace.WorkspaceCommandError):
         return workspace_read.build_refusal_payload(500, "无法读取 Git worktree 列表。")
 
-    worktree_options: list[dict[str, object]] = []
+    creation_times = _branch_creation_times(repository_root, worktree_records)
+    worktree_options = []
     for worktree_record in worktree_records:
         scoped_root_path = worktree_record.root_path / relative_view_path
         try:
@@ -105,9 +106,13 @@ def build_worktree_options_payload(repository_root: Path) -> workspace_read.Work
                 "id": _worktree_identifier(worktree_record.root_path),
                 "label": worktree_label,
                 "current": worktree_record.is_current,
+                "created_at": creation_times.get(worktree_record.branch_ref),
+                "head": worktree_record.head_revision,
+                "path": str(resolved_scoped_root_path),
             }
         )
 
+    worktree_options.sort(key=lambda option: (-(option["created_at"] or 0), option["label"]))
     return workspace_read.WorkspacePayload(
         status_code=200,
         payload={"worktrees": worktree_options},
@@ -250,6 +255,35 @@ def _parse_worktree_porcelain(
     if current_fields:
         add_current_record()
     return worktree_records
+
+
+def _branch_creation_times(repository_root: Path, records: list[_WorktreeRecord]) -> dict[str, int]:
+    """从本地 reflog 中提取分支创建事件的时间，缺少记录时留空。"""
+    branch_refs = [record.branch_ref for record in records if record.branch_ref]
+    if not branch_refs:
+        return {}
+    try:
+        selectors = workspace._run_git(
+            repository_root,
+            "log",
+            "-g",
+            "--date=unix",
+            "--format=%gD",
+            "-E",
+            "--grep-reflog=^(branch: Created from |Branch: copied |"
+            r"clone: from |commit \(initial\):)",
+            *branch_refs,
+            "--",
+        )
+    except workspace.WorkspaceCommandError:
+        return {}
+    creation_times = {}
+    for selector in selectors.splitlines():
+        branch_ref, _, timestamp = selector.removesuffix("}").rpartition("@{")
+        if timestamp.isdecimal():
+            # 复制分支会继承旧日志，优先保留最近的创建或复制事件。
+            creation_times.setdefault(branch_ref, int(timestamp))
+    return creation_times
 
 
 def _worktree_identifier(worktree_root_path: Path) -> str:
