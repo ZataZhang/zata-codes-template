@@ -6,6 +6,14 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      e2e_runner:
+        description: Ubuntu runner for Playwright compatibility checks
+        type: choice
+        options:
+          - ubuntu-24.04
+          - ubuntu-26.04
+        default: ubuntu-24.04
 
 permissions:
   contents: read
@@ -317,9 +325,8 @@ jobs:
 
   e2e:
     name: Playwright E2E (no-auth)
-    # ubuntu-latest 已切到 26.04，锁定的 Playwright 1.60 不支持该系统，
-    # `playwright install chromium` 直接失败；升级 Playwright 前固定在 24.04。
-    runs-on: ubuntu-24.04
+    # PR 保留目前的基线；手动运行可单独验证下一版系统。
+    runs-on: ${{ inputs.e2e_runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - name: Checkout repository
