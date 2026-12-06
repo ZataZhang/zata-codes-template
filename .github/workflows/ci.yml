@@ -11,9 +11,9 @@ on:
         description: Ubuntu runner for Playwright compatibility checks
         type: choice
         options:
-          - ubuntu-24.04
           - ubuntu-26.04
-        default: ubuntu-24.04
+          - ubuntu-24.04
+        default: ubuntu-26.04
 
 permissions:
   contents: read
@@ -325,8 +325,8 @@ jobs:
 
   e2e:
     name: Playwright E2E (no-auth)
-    # PR 保留目前的基线；手动运行可单独验证下一版系统。
-    runs-on: ${{ inputs.e2e_runner || 'ubuntu-24.04' }}
+    # 默认在 26.04 上验证，手动运行可选择 24.04 做兼容性对照。
+    runs-on: ${{ inputs.e2e_runner || 'ubuntu-26.04' }}
     timeout-minutes: 20
     steps:
       - name: Checkout repository
