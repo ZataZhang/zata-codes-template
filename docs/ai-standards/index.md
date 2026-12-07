@@ -52,7 +52,7 @@
 
 ## Standards Map
 
-- [Architecture](architecture.md)
+- [Architecture](architecture.md) — 新增或评审公共入口、共享数据模型或跨模块文件格式时，核对「共享契约与业务规则的边界」。
 - [Alembic Migrations](alembic.md)
 - [Code Reuse](code-reuse.md)
 - [Naming](naming.md)
