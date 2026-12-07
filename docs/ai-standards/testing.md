@@ -402,7 +402,7 @@ AI 代理默认不会设置该变量，因此会被 hook 拦下——这是"指�
 
 规则：
 
-- 包管理器使用 `npm`
+- 包管理器使用 `pnpm`
 - 不要对该目录强加 Python SSA 命名规则
 - 先看 `tests/playwright-e2e/README.md` 和 `docs/guides/e2e.md` 的适配说明
 

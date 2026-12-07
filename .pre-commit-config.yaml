@@ -65,7 +65,7 @@ repos:
         name: Check guidelines consistency
         entry: uv run python -X utf8 hooks/shared/check_guidelines_consistency.py
         language: system
-        files: ^(AGENTS\.md|CLAUDE\.md|\.cursor/commands/cursor\.md)$
+        files: ^(AGENTS\.md|CLAUDE\.md|\.cursor/commands/cursor\.md|\.github/copilot-instructions\.md|docs/ai-standards/[^/]+\.md|hooks/shared/check_guidelines_consistency\.py)$
         pass_filenames: false
       - id: archive-tasks
         name: Archive task markdown files

@@ -22,6 +22,7 @@ class GuidelinesChecker:
         self.hub_files = {
             "index": project_root / "docs" / "ai-standards" / "index.md",
             "architecture": project_root / "docs" / "ai-standards" / "architecture.md",
+            "alembic": project_root / "docs" / "ai-standards" / "alembic.md",
             "code_reuse": project_root / "docs" / "ai-standards" / "code-reuse.md",
             "naming": project_root / "docs" / "ai-standards" / "naming.md",
             "comments_docstrings": project_root
@@ -72,7 +73,7 @@ class GuidelinesChecker:
             "naming": ["Fully Qualified Naming", "SSA", "data"],
             "comments_docstrings": ["Google Style", 'encoding="utf-8"', "TODO"],
             "documentation": ["mkdocs.yml", "mkdocstrings", "UTF-8"],
-            "testing": ["uv", "Playwright", "npm"],
+            "testing": ["uv", "Playwright"],
             "tooling": ["uv", "just", "pre-commit"],
         }
         issues: list[str] = []
@@ -91,6 +92,39 @@ class GuidelinesChecker:
 
         print("✅ 统一规范源覆盖了核心主题")
         return True
+
+    @staticmethod
+    def _section(markdown: str, title: str) -> str:
+        """提取二级标题正文，缺少标题时返回空串。"""
+        return markdown.partition(f"\n## {title}\n")[2].split("\n## ", 1)[0]
+
+    def check_routes_and_playwright(self) -> bool:
+        """核对规范索引、入口路由和 Playwright 包管理器约定。"""
+        issues: list[str] = []
+        index_map = self._section(self._read_text(self.hub_files["index"]), "Standards Map")
+        agents_text = self._read_text(self.adapter_files["agents"])
+        routing_table = self._section(agents_text, "When To Read Which Standard")
+        for page in sorted(self.hub_files["index"].parent.glob("*.md")):
+            if page.name != "index.md" and f"]({page.name})" not in index_map:
+                issues.append(f"Standards Map 缺少 {page.name}")
+            if f"| `docs/ai-standards/{page.name}` |" not in routing_table:
+                issues.append(f"AGENTS.md 路由表缺少 {page.name}")
+
+        for key, title in (("testing", "Playwright Boundary"), ("tooling", "Playwright Exception")):
+            package_rules = self._section(self._read_text(self.hub_files[key]), title)
+            if "`pnpm`" not in package_rules or "`npm`" in package_rules:
+                issues.append(f"{key}.md 的 {title} 应指定 pnpm")
+        for path in self.adapter_files.values():
+            for line in self._read_text(path).splitlines():
+                if "tests/playwright-e2e/" in line and "`npm`" in line:
+                    issues.append(f"{path.name} 的 Playwright 指引仍指定 npm")
+
+        tooling_text = self._read_text(self.hub_files["tooling"])
+        if tooling_text.splitlines().count("## PRD Workflow Hooks") != 1:
+            issues.append("tooling.md 应有且仅有一个 PRD Workflow Hooks 章节")
+        for issue in issues:
+            print(f"❌ {issue}")
+        return not issues
 
     def check_adapter_references(self) -> bool:
         """检查入口适配层是否指向统一规范源。"""
@@ -150,8 +184,11 @@ class GuidelinesChecker:
         """运行所有一致性检查。"""
         print("🔍 检查统一规范源与入口适配层一致性...\n")
 
+        if not self.check_files_exist():
+            return False
+
         checks = [
-            self.check_files_exist,
+            self.check_routes_and_playwright,
             self.check_hub_content,
             self.check_adapter_references,
             self.check_source_of_truth_language,

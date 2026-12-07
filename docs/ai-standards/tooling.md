@@ -347,7 +347,7 @@ python scripts/check_prd_acceptance_checklist.py --repo-root "$PWD" --all
 
 `tests/playwright-e2e/` 是 Node/TypeScript 包：
 
-- 使用 `npm`
+- 使用 `pnpm`
 - 不使用 `uv`
 - 运行方式遵循该目录自己的 `README.md`
 
@@ -376,6 +376,8 @@ uv run pre-commit run --show-diff-on-failure
 3. 交付、PRD 归档或合并前运行 `just lint --repo`；如果时间受限，至少运行 `just lint --full` 和相关测试。
 
 ## AI Adapter Sync
+
+Claude 和 Cursor 入口按 `AGENTS.md` 的路由表选择标准页。新增标准页时同步更新规范索引和这张表。
 
 `docs/guides/ai-pr.md` 和 `docs/guides/agent-dataset.md` 是共享 PR 交付工具的配套指南，默认作为上游维护文件同步；其他项目文档仍由项目维护。
 

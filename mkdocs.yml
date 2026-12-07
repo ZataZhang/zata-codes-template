@@ -56,7 +56,7 @@ nav:
       - 文档规范: ai-standards/documentation.md
       - 前端设计规范: ai-standards/frontend-design.md
       - 测试规范、预算与瘦身: ai-standards/testing.md
-      - 工具与命令: ai-standards/tooling.md
+      - 工具、命令与 AI 入口同步: ai-standards/tooling.md
   - 使用指南:
       - 配置加载顺序、Nacos 与 OpenBao: guides/configuration.md
       - OIDC 企业账号登录: guides/oidc.md
