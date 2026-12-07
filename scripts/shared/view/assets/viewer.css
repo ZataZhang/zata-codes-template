@@ -154,12 +154,18 @@ button, input, select { font: inherit; color: inherit; }
 .branch-control:has(#branch-chip[hidden]):has(select[hidden]) { display: none; }
 .branch-mark { position: absolute; left: 9px; color: var(--muted-foreground); pointer-events: none; }
 #branch-chip { padding: 3px 7px 3px 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#branch-chip { cursor: pointer; user-select: none; }
+.branch-control:has(select:not([hidden])) #branch-chip {
+  position: absolute; inset: 0; z-index: 1;
+  padding: 0; color: transparent;
+}
+.branch-mark { z-index: 2; }
 .branch-picker {
   appearance: none; field-sizing: content; max-width: 100%; height: 32px;
   padding: 0 27px 0 31px; border: 1px solid var(--border); border-radius: 9px;
   background: var(--background); cursor: pointer; text-overflow: ellipsis;
 }
-.branch-picker:hover { border-color: var(--repo-tint-color); }
+.branch-control:hover .branch-picker { border-color: var(--repo-tint-color); }
 .branch-picker:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .branch-picker:disabled { cursor: wait; opacity: 0.7; }
 .branch-chevron {

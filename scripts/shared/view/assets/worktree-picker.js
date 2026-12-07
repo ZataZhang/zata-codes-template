@@ -21,6 +21,7 @@
      */
     async function loadWorktreeOptions() {
       currentWorktreeId = "";
+      pickerConfiguration.branchChip.tabIndex = 0;
       pickerConfiguration.branchPicker.hidden = true;
       pickerConfiguration.branchPicker.disabled = false;
       const gitAvailable = pickerConfiguration.isGitAvailable();
@@ -74,7 +75,11 @@
         currentWorktreeId = currentWorktreeOption.id;
         pickerConfiguration.branchPicker.value = currentWorktreeId;
         pickerConfiguration.branchPicker.hidden = false;
-        pickerConfiguration.branchChip.hidden = true;
+        pickerConfiguration.branchChip.textContent = currentWorktreeOption.label;
+        // 键盘导航沿用原生选择器。
+        pickerConfiguration.branchChip.tabIndex = -1;
+        pickerConfiguration.branchChip.hidden =
+          typeof pickerConfiguration.branchPicker.showPicker !== "function";
       } catch {
         // worktree 查询失败时保留分支徽标，不影响文件与改动浏览。
         pickerConfiguration.branchChip.hidden = !pickerConfiguration.isGitAvailable();
@@ -159,6 +164,39 @@
         }
       }
     }
+
+    /** 复制顶栏当前显示的完整分支名。 */
+    async function copyCurrentBranch() {
+      const branchName = pickerConfiguration.branchChip.textContent;
+      try {
+        await navigator.clipboard.writeText(branchName);
+        pickerConfiguration.statusHint.textContent = `已复制分支名：${branchName}`;
+      } catch {
+        pickerConfiguration.statusHint.textContent = "复制失败，请检查浏览器剪贴板权限。";
+      }
+    }
+
+    // 给第二次点击留出时间，避免原生菜单接管双击。
+    let pendingMenuOpen;
+    pickerConfiguration.branchChip.addEventListener("click", (event) => {
+      window.clearTimeout(pendingMenuOpen);
+      const picker = pickerConfiguration.branchPicker;
+      if (event.detail !== 1 || picker.hidden || picker.disabled) return;
+      pendingMenuOpen = window.setTimeout(() => {
+        if (picker.hidden || picker.disabled) return;
+        picker.focus();
+        picker.showPicker();
+      }, 350);
+    });
+    pickerConfiguration.branchChip.addEventListener("dblclick", copyCurrentBranch);
+    function handleCopyShortcut(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c") {
+        event.preventDefault();
+        void copyCurrentBranch();
+      }
+    }
+    pickerConfiguration.branchChip.addEventListener("keydown", handleCopyShortcut);
+    pickerConfiguration.branchPicker.addEventListener("keydown", handleCopyShortcut);
 
     pickerConfiguration.branchPicker.addEventListener("change", () => {
       void openSelectedWorktree();
