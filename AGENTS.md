@@ -65,7 +65,7 @@
 - 新增给密钥类的配置变量（密钥别名、端点注册信息等）应放到 `config.toml`，实际密钥值仍由 `.env/.env.local` 注入；默认 env 未填写时，配置加载仍须正常完成
 - `.env.example` 按默认启用状态表达必填性：默认流程必填的变量保留未注释；可选功能或发布流程才需要的变量保持注释，仅作提示。密钥变量真实值始终留空；默认流程必填的密钥变量用未注释空值（如 `MODEL_API_KEY=`），可选密钥变量用注释形式（如 `# OPTIONAL_API_KEY=`）。
 - 需要调用大模型的项目，用 `.env` 的 `MODEL_BASE_URL` / `MODEL_API_KEY` / `MODEL_NAME` 三件套声明端点，经 `load_primary_model_settings()` 读取；模板提供轻量 OpenAI 兼容 HTTP 执行适配，但不维护 provider 目录，派生项目可在既有端口替换实现。详见 `docs/guides/configuration.md`
-- `tests/playwright-e2e/` 是独立 TypeScript/Node 包，使用 `npm`，不强制套用 Python SSA 命名规范
+- `tests/playwright-e2e/` 是独立 TypeScript/Node 包，使用 `pnpm`，不强制套用 Python SSA 命名规范
 
 ## Maintenance Rule
 
