@@ -529,3 +529,10 @@ just codex-notify test codex通知
 ```
 
 该能力会把顶层 `notify` 写入 `~/.codex/config.toml`，并在 Codex 完成 `agent-turn-complete` 事件时调用 macOS 快捷指令，快捷指令输入中包含当前任务仓库名和当前 Git 分支。详细步骤见 `docs/guides/codex-notifications.md`。
+
+
+## Local Dev Seed Data (`just seed-dev`)
+
+- 带用户登录态的派生项目应提供幂等的 `scripts/dev/seed_dev_data.py`，用于在本地开发库中创建 1～2 个固定测试账号（例如普通测试用户），并在执行结束时打印账号与密码。
+- `just seed-dev`（定义在 `justfile.shared`）统一负责加载 `.env` / `.env.local`、拦截 `APP_ENV=production` 防呆并执行 `scripts/dev/seed_dev_data.py`。
+- **禁止**把本地开发测试账号/密码写进生产后端启动逻辑；新开 worktree 或 AI 进行浏览器验收前，直接运行 `just seed-dev` 即可获得可用测试账号。

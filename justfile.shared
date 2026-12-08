@@ -1598,3 +1598,32 @@ e2e-report:
 # Password is prompted interactively at compression time; required again to extract.
 export-env-encrypted:
     ./scripts/shared/secrets/export_env_encrypted.sh
+
+
+# 幂等写入本地开发测试数据（如测试普通用户），严格禁止在生产环境运行。
+# 各派生项目在 scripts/dev/seed_dev_data.py 中实现自己的建号与基础数据逻辑。
+seed-dev *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{justfile_directory()}}"
+    if [[ "${APP_ENV:-}" == "production" || "${ENV:-}" == "production" ]]; then
+        echo "❌ 禁止在生产环境运行 just seed-dev" >&2
+        exit 1
+    fi
+    seed_script="scripts/dev/seed_dev_data.py"
+    if [[ ! -f "$seed_script" ]]; then
+        echo "未找到 $seed_script。" >&2
+        echo "请在项目中创建幂等的 scripts/dev/seed_dev_data.py，用于在本地开发库写入测试账号。" >&2
+        exit 2
+    fi
+    if [[ -f ".env" ]]; then
+        set -a; source ".env"; set +a
+    fi
+    if [[ -f ".env.local" ]]; then
+        set -a; source ".env.local"; set +a
+    fi
+    if [[ "${APP_ENV:-}" == "production" || "${ENV:-}" == "production" ]]; then
+        echo "❌ 检测到 .env 中 APP_ENV=production，拒绝运行 just seed-dev" >&2
+        exit 1
+    fi
+    uv run python "$seed_script" {{args}}
