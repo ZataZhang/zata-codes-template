@@ -197,6 +197,8 @@ MODEL_API_KEY=${{vault.prod-openbao.prod/my-app/runtime:MODEL_API_KEY}}
 
 本地默认使用 `.env.local`。设置 BAO_ADDR 后，`just run` 的后端入口从 OpenBao KV v2 补齐映射字段中缺少或为空的凭据。进程环境优先于 dotenv，非空本地凭据优先于远端值。
 
+`just run backend` 委托给 `scripts/dev/run_backend.py`。复制运行入口到隔离目录时须同时携带该脚本；端口仍由 `.env.run-state` 管理，启动器保留传入的 `PORT`。
+
 先安装 OpenBao CLI（`bao`），在项目的 config.toml 中填写明确的开发路径与字段映射：
 
 ```toml

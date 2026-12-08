@@ -46,6 +46,10 @@ def test_run_recipe_persists_and_reuses_runtime_ports(tmp_path: Path) -> None:
         "_check-completion:\n    @true\n",
         encoding="utf-8",
     )
+    # 后端入口现在委托给开发启动器；隔离夹具必须携带真实入口依赖。
+    launcher_path = tmp_path / "scripts/dev/run_backend.py"
+    launcher_path.parent.mkdir(parents=True)
+    shutil.copyfile(_PROJECT_ROOT_PATH / "scripts/dev/run_backend.py", launcher_path)
 
     # run-state 额外记录 .env.local 指向的数据库名，供 tests/conftest.py 的外部
     # 写者守卫区分「同一库的 dev server」与「别处进程占了同名端口」。
