@@ -193,7 +193,42 @@ MODEL_API_KEY=${{vault.prod-openbao.prod/my-app/runtime:MODEL_API_KEY}}
   能在服务器执行 `docker inspect` 或管理 Dokploy 的人可以看到注入的值，应按 OpenBao 管理员的标准保护这些入口。
 - **最小权限**：每个应用使用独立的 OpenBao 路径、Dokploy Provider token 和 Nacos 只读账号，不共用。
 
-本地开发继续使用 `.env.local`，不需要连接 OpenBao。
+### 本地开发登录与自动取密
+
+本地默认使用 `.env.local`。设置 BAO_ADDR 后，`just run` 的后端入口从 OpenBao KV v2 补齐映射字段中缺少或为空的凭据。进程环境优先于 dotenv，非空本地凭据优先于远端值。
+
+先安装 OpenBao CLI（`bao`），在项目的 config.toml 中填写明确的开发路径与字段映射：
+
+```toml
+[development_secrets]
+mount = "kv"
+path = "dev/my-app/runtime"
+
+[development_secrets.fields]
+NACOS_PASSWORD = "password"
+MODEL_API_KEY = "api_key"
+```
+
+字段左侧为应用已有的环境变量，右侧为 KV 记录字段。可以映射数据库连接串、对象存储凭据或其他提供方密钥。应用自定义 Nacos 密码变量名时，应同步映射对应名称。未映射的 KV 字段不会注入应用。
+
+在 .env.local 配置本机入口：
+
+```dotenv
+BAO_ADDR=https://bao.example.com
+BAO_TOKEN_PATH=~/.config/my-app/openbao-token
+# 私有 CA 可配置 BAO_CACERT=/path/to/ca.pem
+```
+
+首次或登录过期时执行 `just dev-login YOUR_USERNAME`，按 CLI 提示输入密码。登录态由 bao CLI 保存；请在受限的本机目录存放 Token。平时继续 `just run` 或 `just run backend`，重启时读取最新凭据。CLI 沿用本机 HTTPS 代理配置。
+
+项目自己的后台任务入口可复用 `uv run python scripts/dev/run_backend.py "YOUR_WORKER_COMMAND"`。启动器会清除传给业务子进程的 BAO_TOKEN 和 VAULT_TOKEN 环境变量。密钥只注入进程环境，管理员或同一用户仍属于受信任边界。
+
+映射字段缺失、读取失败或登录失效会阻止需要取密的后端命令启动。所有映射值已由本地提供时无需访问 OpenBao。Docker 部署继续使用上面的 Dokploy Secrets Provider。
+
+### 给已有开发账号追加权限
+
+由运维为应用创建仅含目标开发路径 read 的策略，再追加到个人账号的现有策略列表。使用 operator 时先核对实际权限；若其可管理应用 ACL/AppRole，可通过限定目标用户的短时管理 AppRole 读取账号并更新 policies 子接口。保留现有策略与账号设置，操作后重新个人登录验证新增路径、已有应用和未授权环境的权限，再清理临时角色、策略与会话。具体实例凭据和管理命令由运维仓库维护。
+
 
 ## 主模型配置
 
