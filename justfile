@@ -234,7 +234,7 @@ run arg1="" arg2="" arg3="" arg4="" arg5="" arg6="" arg7="" arg8="" arg9="": _ch
     run_backend() {
         check_port "Backend" "$backend_port"
         echo "Starting backend on port $backend_port: $backend_cmd"
-        PORT="$backend_port" bash -lc "$backend_cmd"
+        PORT="$backend_port" uv run python "{{justfile_directory()}}/scripts/dev/run_backend.py" "$backend_cmd"
     }
 
     ensure_frontend_deps() {
@@ -1172,3 +1172,7 @@ test-object-storage-e2e oracle='all':
         exit 2
     fi
     UV_CACHE_DIR="{{justfile_directory()}}/tasks/evidence/P1-FEAT-20261107-093048-reusable-file-storage-delivery/.uv-cache" uv run --with 'boto3>=1.35' python "$rv_runner_path" {{oracle}}
+
+# 缓存个人开发登录态，供 just run 自动读取开发密钥。
+dev-login username:
+    @uv run python scripts/dev/run_backend.py --login {{quote(username)}}

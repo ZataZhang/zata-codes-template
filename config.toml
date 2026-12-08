@@ -219,3 +219,13 @@ deployment_environment = "development"
 otlp_export_timeout_seconds = 10.0
 otlp_export_batch_size = 512
 otlp_export_schedule_delay_ms = 5000
+
+
+# 本地 OpenBao 取密：BAO_ADDR 由 .env.local 开启，路径和字段映射由项目填写。
+# 字段左侧为应用环境变量，右侧为 KV v2 记录中的字段名。
+[development_secrets]
+mount = "kv"
+path = ""
+[development_secrets.fields]
+# NACOS_PASSWORD = "password"
+# MODEL_API_KEY = "api_key"
