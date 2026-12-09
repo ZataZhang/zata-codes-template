@@ -536,3 +536,4 @@ just codex-notify test codex通知
 - 带用户登录态的派生项目应提供幂等的 `scripts/dev/seed_dev_data.py`，用于在本地开发库中创建 1～2 个固定测试账号（例如普通测试用户），并在执行结束时打印账号与密码。
 - `just seed-dev`（定义在 `justfile.shared`）统一负责加载 `.env` / `.env.local`、拦截 `APP_ENV=production` 防呆并执行 `scripts/dev/seed_dev_data.py`。
 - **禁止**把本地开发测试账号/密码写进生产后端启动逻辑；新开 worktree 或 AI 进行浏览器验收前，直接运行 `just seed-dev` 即可获得可用测试账号。
+- **不额外为 `scripts/dev/seed_dev_data.py` 增加专门的静态审查（守卫测试）**：`justfile.shared` 与脚本自身已具备多层运行时防护（拦截 `production` 环境、限制本机回环地址），且该脚本变更频率低、不进入生产构建与运行时主链路，常规规范已由 `just lint` 覆盖；单独维护守卫测试的 ROI 过低。仅当后续 `scripts/dev/` 下的初始化脚本增多需要统一约束，或出现过误删校验/误连远端库风险时，再考虑补充。
