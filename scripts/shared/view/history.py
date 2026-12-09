@@ -336,6 +336,8 @@ def build_git_commit_diff_payload(
     repository_root: Path,
     requested_commit_hash: str,
     requested_path: str,
+    *,
+    full_context: bool = False,
 ) -> workspace_read.WorkspacePayload:
     """读取指定提交中一个已变更文件的逐行 diff。
 
@@ -346,6 +348,7 @@ def build_git_commit_diff_payload(
         repository_root (Path): 被查看仓库的根目录。
         requested_commit_hash (str): 提交的完整 SHA-1 或 SHA-256 哈希。
         requested_path (str): 提交中变更文件的仓库相对路径。
+        full_context (bool): 请求展示整个文件的上下文。
 
     Returns:
         workspace_read.WorkspacePayload: 含逐行 diff、二进制状态与截断标记的应答。
@@ -367,7 +370,9 @@ def build_git_commit_diff_payload(
     if old_path:
         diff_pathspecs.insert(0, old_path)
     parent_hashes = commit_metadata["parents"]
-    diff_text = _read_git_commit_diff_text(repository_root, commit_metadata, diff_pathspecs)
+    diff_text = _read_git_commit_diff_text(
+        repository_root, commit_metadata, diff_pathspecs, full_context=full_context
+    )
     parsed_diff = workspace._parse_unified_diff_rows(diff_text)
     return workspace_read.WorkspacePayload(
         status_code=200,
@@ -387,16 +392,19 @@ def _read_git_commit_diff_text(
     repository_root: Path,
     commit_metadata: dict[str, object],
     pathspecs: list[str] | None = None,
+    *,
+    full_context: bool = False,
 ) -> str:
     """读取一次提交的 unified diff；路径筛选仅用于经过文件列表校验的单文件请求。"""
     parent_hashes = commit_metadata["parents"]
+    diff_context_argument = workspace._FULL_DIFF_CONTEXT_OPTION if full_context else "--unified=3"
     if parent_hashes:
         git_arguments = [
             "--literal-pathspecs",
             "diff",
             "--no-ext-diff",
             "--no-color",
-            "--unified=3",
+            diff_context_argument,
             "-M",
             str(parent_hashes[0]),
             str(commit_metadata["hash"]),
@@ -409,7 +417,7 @@ def _read_git_commit_diff_text(
             "--format=",
             "--no-ext-diff",
             "--no-color",
-            "--unified=3",
+            diff_context_argument,
             str(commit_metadata["hash"]),
         ]
     if pathspecs:
