@@ -146,6 +146,8 @@ MAX_FILE_BYTES_LABEL = "256 KiB"
 
 #: 单文件 diff 的行数上限，避免超大改动把响应撑爆。
 MAX_DIFF_ROWS = 4000
+# Git 的上下文范围独立于解析后的展示行数上限。
+_FULL_DIFF_CONTEXT_OPTION = "--unified=1000000000"
 
 _BINARY_SNIFF_BYTES = 8192
 
@@ -1088,7 +1090,7 @@ def _run_untracked_whole_file_diff(repository_root: Path, normalized_relative_pa
 
 
 def _build_untracked_diff(
-    repository_root: Path, normalized_relative_path: str
+    repository_root: Path, normalized_relative_path: str, diff_context_arguments: tuple[str, ...]
 ) -> tuple[str | None, str]:
     """给出未跟踪文件的逐行 diff，并回答它是不是某处工作区重命名的目的地。
 
@@ -1103,6 +1105,7 @@ def _build_untracked_diff(
     Args:
         repository_root (Path): 仓库根绝对路径。
         normalized_relative_path (str): 界面显示的那条（新）路径的仓库相对路径。
+        diff_context_arguments (tuple[str, ...]): 逐行 diff 的上下文选项。
 
     Returns:
         tuple[str | None, str]: 重命名来源与 diff 正文；不是重命名、或配对这一步出岔子时为
@@ -1131,6 +1134,7 @@ def _build_untracked_diff(
                 repository_root,
                 "diff",
                 "-M",
+                *diff_context_arguments,
                 "--",
                 rename_source,
                 normalized_relative_path,
@@ -1142,7 +1146,7 @@ def _build_untracked_diff(
 
 
 def build_diff_payload(
-    repository_root: Path, requested_path: str, section_name: str
+    repository_root: Path, requested_path: str, section_name: str, *, full_context: bool = False
 ) -> WorkspacePayload:
     """给出单个文件在某个改动分区下的逐行改动。
 
@@ -1150,6 +1154,7 @@ def build_diff_payload(
         repository_root (Path): 仓库根绝对路径。
         requested_path (str): 界面传来的仓库相对路径。
         section_name (str): 改动分区取值，必须是 :data:`_SECTION_LABELS` 的键之一。
+        full_context (bool): 请求展示整个文件的上下文。
 
     Returns:
         WorkspacePayload: 逐行 diff 应答；路径越界、文件不存在或分区取值不可用时为
@@ -1169,12 +1174,15 @@ def build_diff_payload(
         return build_refusal_payload(403, OUTSIDE_REPOSITORY_REFUSAL_MESSAGE)
 
     normalized_relative_path = Path(requested_path).as_posix()
+    diff_context_arguments = (_FULL_DIFF_CONTEXT_OPTION,) if full_context else ()
     if section_name == "untracked":
         # 未跟踪文件多半没有可配对的旧路径，那就整篇对着 /dev/null 求 diff。文件已被删除时
         # 提前拒绝，否则 git 的非零退出会变成 500 而不是明确应答。
         if not resolved_path.is_file():
             return build_refusal_payload(404, f"未找到文件：{normalized_relative_path}")
-        rename_source, diff_text = _build_untracked_diff(repository_root, normalized_relative_path)
+        rename_source, diff_text = _build_untracked_diff(
+            repository_root, normalized_relative_path, diff_context_arguments
+        )
     else:
         section_arguments = _SECTION_DIFF_ARGUMENT_PREFIXES[section_name]
         rename_source = _lookup_rename_source(
@@ -1187,7 +1195,14 @@ def build_diff_payload(
             if rename_source
             else [normalized_relative_path]
         )
-        diff_text = _run_git(repository_root, *section_arguments, "-M", "--", *diff_pathspecs)
+        diff_text = _run_git(
+            repository_root,
+            *section_arguments,
+            "-M",
+            *diff_context_arguments,
+            "--",
+            *diff_pathspecs,
+        )
 
     parsed_diff = _parse_unified_diff_rows(diff_text)
     return WorkspacePayload(

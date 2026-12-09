@@ -352,6 +352,8 @@ class ViewerRequestHandler(BaseHTTPRequestHandler):
                         repository_root,
                         self._read_query_parameter(query_parameters, "hash"),
                         self._read_query_parameter(query_parameters, "path"),
+                        full_context=self._read_query_parameter(query_parameters, "context")
+                        == "full",
                     )
                 )
         elif route_path == "/api/diff":
@@ -363,6 +365,7 @@ class ViewerRequestHandler(BaseHTTPRequestHandler):
                     repository_root,
                     self._read_query_parameter(query_parameters, "path"),
                     self._read_query_parameter(query_parameters, "section"),
+                    full_context=self._read_query_parameter(query_parameters, "context") == "full",
                 )
             )
         elif route_path == "/api/markdown":

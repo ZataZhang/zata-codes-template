@@ -120,6 +120,7 @@
     tabSource: document.getElementById("tab-source"),
     tabPreview: document.getElementById("tab-preview"),
     openFileButton: document.getElementById("open-file"),
+    fullDiffButton: document.getElementById("full-diff"),
     openExternal: document.getElementById("open-external"),
     viewerMeta: document.getElementById("viewer-meta"),
     viewerBody: document.getElementById("viewer-body"),
@@ -137,6 +138,8 @@
     view: DIFF_VIEW,
     selectedPath: "",
     selectedSection: "",
+    fullDiffContext: false,
+    activeDiffRequest: null,
     /**
      * 各棵目录树里被手工折叠/展开过的目录：树标识 → (目录路径 → 是否展开)。
      *
@@ -972,6 +975,9 @@
     const isFilesView = viewState.view === FILES_VIEW;
     const isHistoryView = viewState.view === HISTORY_VIEW;
     const isHistoricalCommitDiffView = isDiffView && Boolean(viewState.historicalCommitContext);
+    if (!isDiffView) {
+      elements.fullDiffButton.hidden = true;
+    }
     elements.tabDiff.hidden = !viewState.gitAvailable;
     elements.tabHistory.hidden = !viewState.gitAvailable;
     elements.tabFiles.setAttribute("aria-selected", String(isFilesView));
@@ -1129,6 +1135,7 @@
   function setViewerPath(repositoryPath) {
     const isHistoricalCommitDiff =
       viewState.view === DIFF_VIEW && Boolean(viewState.historicalCommitContext);
+    elements.fullDiffButton.hidden = true;
     elements.viewerPath.textContent = repositoryPath || "—";
     const absoluteFilePath = buildAbsoluteFilePath(repositoryPath);
     elements.viewerPath.title = absoluteFilePath;
@@ -2227,15 +2234,30 @@
    * @param {string} sectionName 分区取值。
    */
   async function loadDiffForPath(repositoryPath, sectionName) {
-    if (viewState.historicalCommitContext) {
-      const commitContext = viewState.historicalCommitContext;
+    const fullContext = viewState.fullDiffContext;
+    const contextQuery = fullContext ? "&context=full" : "";
+    const commitContext = viewState.historicalCommitContext;
+    const diffRequest = Symbol();
+    viewState.activeDiffRequest = diffRequest;
+    elements.fullDiffButton.disabled = true;
+    const isCurrentDiffRequest = () =>
+      viewState.activeDiffRequest === diffRequest &&
+      viewState.view === DIFF_VIEW &&
+      viewState.selectedPath === repositoryPath &&
+      viewState.selectedSection === sectionName &&
+      viewState.historicalCommitContext === commitContext;
+
+    if (commitContext) {
       let historyDiff = commitContext.selectedDiff;
-      if (historyDiff?.path === repositoryPath) {
+      if (!fullContext && historyDiff?.path === repositoryPath) {
         commitContext.selectedDiff = null;
       } else {
         const historyDiffResponse = await requestJson(
-          `/api/log/diff?hash=${encodeURIComponent(commitContext.hash)}&path=${encodeURIComponent(repositoryPath)}`
+          `/api/log/diff?hash=${encodeURIComponent(commitContext.hash)}&path=${encodeURIComponent(repositoryPath)}${contextQuery}`
         );
+        if (!isCurrentDiffRequest()) {
+          return;
+        }
         if (historyDiffResponse.status !== 200) {
           elements.viewerMeta.textContent = "";
           renderNotice(
@@ -2282,16 +2304,16 @@
         );
         return;
       }
-      if (historyDiff.truncated) {
-        elements.statusHint.textContent = "Git Log · 改动过大，仅显示前若干行";
-      }
-      renderDiffRows(historyDiff.rows);
+      renderDiffRows(historyDiff);
       return;
     }
 
     const diffResponse = await requestJson(
-      `/api/diff?path=${encodeURIComponent(repositoryPath)}&section=${encodeURIComponent(sectionName)}`
+      `/api/diff?path=${encodeURIComponent(repositoryPath)}&section=${encodeURIComponent(sectionName)}${contextQuery}`
     );
+    if (!isCurrentDiffRequest()) {
+      return;
+    }
     setViewerPath(repositoryPath);
     if (diffResponse.status !== 200) {
       elements.viewerMeta.textContent = "";
@@ -2344,10 +2366,7 @@
     elements.viewerMeta.textContent = diffBody.rename_from
       ? `${diffBody.section_label} · 重命名自 ${diffBody.rename_from}`
       : diffBody.section_label;
-    if (diffBody.truncated) {
-      elements.statusHint.textContent = "只读视图 · 改动过大，仅显示前若干行";
-    }
-    renderDiffRows(diffBody.rows);
+    renderDiffRows(diffBody);
   }
 
   /**
@@ -2754,11 +2773,17 @@
   }
 
   /**
-   * 渲染逐行 diff。
-   * @param {Array<{kind: string, old_no: number|null, new_no: number|null, text: string, inline_html?: string}>} diffRows 逐行改动。
+   * 渲染逐行 diff 并更新上下文切换按钮。
+   * @param {{rows: Array<object>, truncated: boolean}} diffBody 改动及截断状态。
    */
-  function renderDiffRows(diffRows) {
-    elements.viewerBody.replaceChildren(buildDiffRowsNode(diffRows));
+  function renderDiffRows(diffBody) {
+    elements.fullDiffButton.setAttribute("aria-pressed", String(viewState.fullDiffContext));
+    elements.fullDiffButton.disabled = false;
+    elements.fullDiffButton.hidden = false;
+    if (diffBody.truncated) {
+      elements.viewerMeta.textContent += " · 仅显示前若干行";
+    }
+    elements.viewerBody.replaceChildren(buildDiffRowsNode(diffBody.rows));
   }
 
   /**
@@ -2959,6 +2984,10 @@
   });
   // 从改动跳到文件：这里现取 selectedPath，而不是在渲染时就把它捕获进闭包——改动视图
   // 里每点一个条目都会换一份路径，捕获的那份会跳错文件。
+  elements.fullDiffButton.addEventListener("click", () => {
+    viewState.fullDiffContext = !viewState.fullDiffContext;
+    void guardAgainstServiceExit(() => loadDiffForPath(viewState.selectedPath, viewState.selectedSection));
+  });
   elements.openFileButton.addEventListener("click", () => {
     void switchView(FILES_VIEW, viewState.selectedPath);
   });
