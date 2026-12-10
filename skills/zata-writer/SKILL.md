@@ -1,6 +1,6 @@
 ---
 name: zata-writer
-description: "[Updated 2026-11-16] 按同行拆解、科普视频口播或工作汇报风格撰写中文长文、脚本及项目汇报；支持分级英语知识读本、公众号排版，以及 X 单条推文与配图帖。适用于技术、产品、研究和代码库内容；不用于纯摘要或仅生成标题。"
+description: "[Updated 2026-12-09] 按同行拆解、科普视频口播或工作汇报风格撰写中文长文、脚本及项目汇报；支持深度调研报告（默认输出 Open Canvas 研报级单文件 HTML）、分级英语知识读本、公众号排版，以及 X 单条推文与配图帖。适用于技术、产品、研究和代码库内容；不用于纯摘要或仅生成标题。"
 ---
 
 # Zata Writer
@@ -43,6 +43,7 @@ description: "[Updated 2026-11-16] 按同行拆解、科普视频口播或工作
 | 方法论文章 | 说明方法解决的问题、执行步骤、前提与常见失败 | [文章结构模板](references/article-structures.md) |
 | 产品体验与分析 | 有真实使用证据时写体验；没有亲测材料时写产品分析 | [文章结构模板](references/article-structures.md) |
 | 现象解读与行业观察 | 从具体变化分析原因、证据、影响和不确定性 | [文章结构模板](references/article-structures.md) |
+| 深度调研报告（Deep Research） | 对复杂技术、行业、合规或产品议题做多轮一手深挖与决策级分析，默认交付 Open Canvas 研报级单文件 HTML | [专项指南](references/deep-research.md) |
 | 分级英语知识读本（双目标学习） | 读者在提升英语的同时系统学习技术或其他知识主题；可指定 CEFR 水平、交付章节或 PDF | [专项指南](references/english-learning-reader.md) |
 | 代码库更新与追踪 | 梳理当前功能、版本变化、功能演进、项目方向、实践结果或项目进度 | [专项指南](references/codebase-updates.md)；需要起稿时用[文章模板](assets/templates/codebase-tracking.md) |
 | 项目周报与阶段进度汇报 | 汇报一个明确周期内的结果、影响、交付状态、未闭环事项和下一步 | [专项指南](references/project-progress-report.md) |
