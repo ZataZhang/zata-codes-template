@@ -44,7 +44,7 @@
 | `just frontend-public dev` | 委托 `just run frontend-public`，读取当前 run-state 端口 |
 | `just down` | 按当前 Git worktree 保存的端口停止本地开发服务 |
 | `just copy <new-dir>` | 派生新项目；生成英文 `README.md` 和简体中文版 `README.zh.md`，随机分配三个互不重叠的端口避免多副本端口冲突，并根据新项目名自动生成独立 PostgreSQL 数据库 |
-| `just worktree <branch>` | 仅能从 Git primary worktree 创建；自动分配端口；`.env.local` 声明了 PostgreSQL/MySQL `DATABASE_URL` 时创建专用空库并执行迁移（否则跳过），开发与 E2E 共用该 Worktree 的数据库；没有 `just` 时按[PR 交付指南](../guides/ai-pr.md)使用 `git worktree add` |
+| `just worktree <branch>` | 仅能从 Git primary worktree 创建；自动分配端口；`.env.local` 声明了 PostgreSQL/MySQL `DATABASE_URL` 时创建专用空库并执行迁移（否则跳过），开发与 E2E 共用该 Worktree 的数据库；CI/AI/非交互环境默认跳过子 shell（也可显式传 `enter_shell=false`）；没有 `just` 时按[PR 交付指南](../guides/ai-pr.md)使用 `git worktree add` |
 | `just worktree -o <worktree-name>` | 打开已有 worktree；名称接受分支全名、分支最后一段、PRD slug、PRD 文件名（可带 `.md`）与 `tasks/pending/....md` 路径，歧义时报错列候选、未命中时列可用 worktree |
 | `just worktree --prune [--dry-run\|--yes\|--force] [--base <branch>]` | 清理已并入 base 的分支及 worktree，也清理提交可从远端跟踪引用到达的本地别名；默认列计划并确认一次，gone 且无远端副本的独有提交需 `--force` |
 | `just test` | 运行本地测试；根 `justfile` 默认带 `--core-tier`，只跑核心档（名单 ∪ 改动与映射到的测试），全量用 `just test all` |
