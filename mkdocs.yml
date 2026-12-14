@@ -55,6 +55,7 @@ nav:
       - 注释与 Docstring: ai-standards/comments-docstrings.md
       - 文档规范: ai-standards/documentation.md
       - 前端设计规范: ai-standards/frontend-design.md
+      - 可靠性与故障恢复: ai-standards/reliability.md
       - 测试规范、预算与瘦身: ai-standards/testing.md
       - 工具、命令与 AI 入口同步: ai-standards/tooling.md
   - 使用指南:

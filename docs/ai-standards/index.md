@@ -59,6 +59,7 @@
 - [Comments And Docstrings](comments-docstrings.md)
 - [Documentation](documentation.md)
 - [Frontend Design](frontend-design.md)
+- [可靠性与故障恢复](reliability.md) — 涉及资金、权益、上传、外部调用、后台任务或重试时必读。
 - [Testing](testing.md)
 - [Tooling](tooling.md)
 

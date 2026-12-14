@@ -1,5 +1,7 @@
 Canonical AI standards live in `docs/ai-standards/`. Treat that directory as the source of truth and treat this file as the GitHub Copilot adapter.
 
+Read `docs/ai-standards/reliability.md` when designing, changing, reviewing or troubleshooting payments, entitlements, uploads, external calls, background jobs, retries or recovery.
+
 Before new backend features, read `docs/architecture/system-design.md` and follow the four-layer dependency direction: `src/backend/api/ -> src/backend/core/ -> src/backend/engines/ -> src/backend/infrastructure/`.
 
 Use `uv` and `just` for Python workflows. Public Python APIs require Google Style Docstrings. Python text file I/O must explicitly set `encoding="utf-8"`.
