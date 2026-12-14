@@ -216,7 +216,7 @@ PR 上反复跑全量会把每次小改动的反馈拉到分钟级，打断心�
 分层只决定**成本落在哪一次**，不会让成本消失：本地被压低的同时，CI 全量档仍随套件线性变长。
 所以总成本也要一道上限，否则「积累」只是从每次提交挪到每次 PR。
 
-- 用例条数（含跳过）只作统计，不参与判定。CI 显式传入 `--enforce-seconds`，仅在整档墙钟耗时超过 `test-budget.json` 的 `ceilings.seconds` 时触发预算失败。本地默认只出报告。测试失败仍由 pytest 阻断。全量档口径为
+- 用例条数（含跳过）只作统计，不参与判定。CI 显式传入 `--enforce-seconds`，仅在整档墙钟耗时超过 `test-budget.json` 的 `ceilings.seconds` 时触发预算失败。本地默认只出报告。测试失败仍由 pytest 阻断。CI 摘要展示相对最近一次可用主干全量基线的条数变化，仅主干推送成功通过预算检查后更新缓存。缓存缺失时只显示总数。全量档口径为
   `pytest tests/ -m "not slow and not real_api and not redis"`，即 CI 的 `Run local test suite`，
   **不是** `just test all`。CI 有 PostgreSQL / MySQL 两个 matrix job，共用同一份上限，按较慢的
   一侧校准。

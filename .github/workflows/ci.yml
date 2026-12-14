@@ -310,6 +310,15 @@ jobs:
           print("prefixes={} live={} keep={} deleted={}".format(PREFIXES, len(live), KEEP, deleted))
           PY
 
+      - name: Restore main test count
+        if: steps.test_tier.outputs.tier == 'full'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-full-test-count
+          key: full-test-count-v1-${{ matrix.database }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: full-test-count-v1-${{ matrix.database }}-
+
       - name: Check full-tier test budget
         # 棘轮只对全量档的 junit 有意义，轻量档跳过。
         if: steps.test_tier.outputs.tier == 'full'
@@ -319,9 +328,19 @@ jobs:
         # release 冒烟因为被跳过而少给一轮信号。
         # `--enforce-seconds` 必须显式传：墙钟上限按 CI 口径校准，脚本默认只出报告
         # （本机同一条命令慢得多，不可互比）；不传它，墙钟棘轮就只剩报告。
+        env:
+          TEST_COUNT_CACHE: .ci-full-test-count
         run: >-
           uv run python scripts/shared/testing/check_test_budget.py
           --junit-xml=.test-budget-junit.xml --enforce-seconds
+
+      - name: Save main test count
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles('.ci-full-test-count') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-full-test-count
+          key: full-test-count-v1-${{ matrix.database }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   e2e:
     name: Playwright E2E (no-auth)

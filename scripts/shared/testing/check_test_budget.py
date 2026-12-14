@@ -147,6 +147,26 @@ def _fail(message: str) -> None:
     raise SystemExit(2)
 
 
+def _count_trend(count: int) -> str:
+    """读取主干上次全量运行的收集数，并为当前运行记录新值。缓存故障不影响预算判定。"""
+    cache_path = os.environ.get("TEST_COUNT_CACHE")
+    if not cache_path:
+        return ""
+    count_path = Path(cache_path)
+    trend = ""
+    try:
+        previous = int(count_path.read_text(encoding="utf-8").strip())
+        if previous >= 0:
+            trend = f"（较主干基线 {count - previous:+d}）"
+    except (OSError, ValueError):
+        pass
+    try:
+        count_path.write_text(str(count), encoding="utf-8")
+    except OSError:
+        print("无法保存用例统计，跳过本次基线更新。", file=sys.stderr)
+    return trend
+
+
 def _format_report(
     measured: dict[str, float], ceilings: dict[str, float], *, enforce_seconds: bool
 ) -> str:
@@ -251,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
     ceilings = load_ceilings(_resolve_path(args.budget_file))
     measured = read_junit_summary(_resolve_path(args.junit_xml))
     report_text = _format_report(measured, ceilings, enforce_seconds=args.enforce_seconds)
+    if trend := _count_trend(int(measured["tests"])):
+        report_text += f"\n  收集数变化 {trend}"
     breaches = check_budget(measured, ceilings, enforce_seconds=args.enforce_seconds)
     print(report_text)
     _append_step_summary(report_text, breaches, enforce_seconds=args.enforce_seconds)

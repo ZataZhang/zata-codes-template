@@ -37,6 +37,7 @@ JUNIT_FILE_NAME = "junit.xml"
 def _isolate_github_step_summary(monkeypatch: pytest.MonkeyPatch) -> None:
     """在 GitHub Actions 里跑本文件时，别把被测脚本的报告写进真实的 step summary。"""
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.delenv("TEST_COUNT_CACHE", raising=False)
 
 
 def _write_inputs(directory: Path, *, tests: int, seconds: float) -> list[str]:
@@ -171,3 +172,24 @@ def test_main_appends_the_verdict_to_the_github_step_summary(
     assert "❌" in summary_text
     assert "收集 1600 条" in summary_text
     assert "墙钟 171.0s 超过上限 170.0s" in summary_text
+
+
+def test_count_trend_is_optional_and_never_blocks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """首次运行和损坏缓存均可恢复，条数变化只展示。"""
+    cache_path = tmp_path / "count"
+    monkeypatch.setenv("TEST_COUNT_CACHE", str(cache_path))
+    for count, expected in [(2072, ""), (2077, "+5"), (2076, "-1")]:
+        arguments = _write_inputs(tmp_path, tests=count, seconds=100.0)
+        assert budget_script.main([*arguments, "--enforce-seconds"]) == 0
+        output = capsys.readouterr().out
+        if expected:
+            assert f"较主干基线 {expected}" in output
+        else:
+            assert "较主干基线" not in output
+    cache_path.write_text("invalid", encoding="utf-8")
+    assert budget_script.main(arguments) == 0
+    assert cache_path.read_text(encoding="utf-8") == "2076"
+    monkeypatch.setenv("TEST_COUNT_CACHE", str(tmp_path))
+    assert budget_script.main(arguments) == 0
