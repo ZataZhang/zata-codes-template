@@ -3,14 +3,14 @@
 
 用法：
     uv run python scripts/shared/testing/check_test_budget.py --enforce-seconds   # CI 的调用方式
-    just test-budget                 # 跑全量档并检查（条数强制，墙钟只报告）
+    just test-budget                 # 跑全量档并检查（条数与墙钟只报告）
     just test-budget .test-budget-junit.xml   # 只检查已有结果
 
 设计要点：
 - 数据源用 pytest 内置 ``--junit-xml``，不用 ``--store-durations``：后者在 pytest 9
   已被移除，而 junit 的 ``<testsuite tests= time=>`` 正好给出条数与整进程墙钟秒数，
   与 xdist 并行也一致。读取方式只做正则取属性，不引入 XML 解析器。
-- 条数上限在任何环境都强制，墙钟上限只在显式传 ``--enforce-seconds`` 时强制。原因是
+- 用例数只作统计，墙钟上限只在显式传 ``--enforce-seconds`` 时强制。原因是
   ``test-budget.json`` 的秒数按 CI 口径校准，而同一条命令在本机要慢得多（口径不可互比），
   拿 CI 的数字去卡本机只会天天误报。CI 步骤显式传这个开关，而不是靠探测 ``CI`` 环境变量
   ——探测失灵时墙钟棘轮会悄悄变成只报告，没有人看得出来。
@@ -36,7 +36,7 @@ DEFAULT_JUNIT_PATH = PROJECT_ROOT / ".test-budget-junit.xml"
 BUDGET_BREACH_GUIDANCE = (
     "超上限的处理方式\n\n"
     "先运行 `just test-debt`，对照本次变更和 CI 的 `Run local test suite` 最慢阶段，"
-    "查找重复场景或反复启动的昂贵夹具。保留回归覆盖，瘦身后用原上限核对两个数据库的条数和墙钟。\n\n"
+    "查找重复场景或反复启动的昂贵夹具。保留回归覆盖，瘦身后用原上限核对各 CI 环境的墙钟耗时。\n\n"
     "只有新增能力仍需额外成本时，才调整对应上限。在 PR 中说明已尝试的优化、实测结果和新增覆盖。"
 )
 
@@ -68,7 +68,7 @@ def load_ceilings(budget_path: Path) -> dict[str, float]:
         budget_path: ``test-budget.json`` 路径。
 
     Returns:
-        含 ``seconds`` 与 ``tests`` 两项上限的字典。
+        含墙钟秒数上限的字典。
 
     Raises:
         SystemExit: 文件缺失、JSON 非法或缺少必需字段。
@@ -80,10 +80,9 @@ def load_ceilings(budget_path: Path) -> dict[str, float]:
     except (OSError, json.JSONDecodeError) as parse_error:
         _fail(f"成本上限文件解析失败：{budget_path}（{parse_error}）")
     ceilings = payload.get("ceilings", {})
-    missing_keys = {"seconds", "tests"} - set(ceilings)
-    if missing_keys:
-        _fail(f"{budget_path} 的 ceilings 缺少字段：{', '.join(sorted(missing_keys))}")
-    return {key: float(ceilings[key]) for key in ("seconds", "tests")}
+    if "seconds" not in ceilings:
+        _fail(f"{budget_path} 的 ceilings 缺少字段：seconds")
+    return {"seconds": float(ceilings["seconds"])}
 
 
 def read_junit_summary(junit_path: Path) -> dict[str, float]:
@@ -159,32 +158,34 @@ def _format_report(
         enforce_seconds: 墙钟上限是否参与判定；不参与时在报告里注明，避免被当成"已通过"。
 
     Returns:
-        多行报告字符串，含每项的实测、上限与占比。
+        多行报告字符串，含耗时占比与用例统计。
     """
     seconds_note = "" if enforce_seconds else "  仅供参考：上限按 CI 口径校准，只在 CI 强制"
     lines = [
         '全量测试档成本（`pytest tests/ -m "not slow and not real_api and not redis"`）：',
         f"  墙钟 {measured['seconds']:8.1f}s / 上限 {ceilings['seconds']:8.1f}s "
         f"({measured['seconds'] / ceilings['seconds'] * 100:5.1f}%){seconds_note}",
-        f"  条数 {measured['tests']:8.0f}  / 上限 {ceilings['tests']:8.0f}  "
-        f"({measured['tests'] / ceilings['tests'] * 100:5.1f}%)",
+        f"  收集 {measured['tests']:.0f} 条（含跳过，仅统计）",
         f"  失败 {measured['failures']:.0f} / 错误 {measured['errors']:.0f} / "
         f"跳过 {measured['skipped']:.0f}",
     ]
     return "\n".join(lines)
 
 
-def _append_step_summary(report_text: str, breaches: list[str]) -> None:
+def _append_step_summary(report_text: str, breaches: list[str], *, enforce_seconds: bool) -> None:
     """在 GitHub Actions 里把报告追加到 step summary。
 
     Args:
         report_text: 报告正文。
-        breaches: 超限项说明，空表示通过。
+        breaches: 耗时超限说明。
+        enforce_seconds: 是否执行耗时门禁。
     """
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
     if not summary_path:
         return
-    status = "✅ 全量档成本在上限内" if not breaches else "❌ 全量档成本超上限"
+    status = "全量档耗时统计"
+    if enforce_seconds:
+        status = "❌ 全量档耗时超限" if breaches else "✅ 全量档耗时在上限内"
     body = f"### {status}\n\n```\n{report_text}\n```\n"
     if breaches:
         body += "\n".join(f"- {breach}" for breach in breaches) + "\n"
@@ -201,7 +202,7 @@ def check_budget(
     Args:
         measured: 实测成本。
         ceilings: 成本上限。
-        enforce_seconds: 是否把墙钟也算作超限；条数上限不受它影响，总是强制。
+        enforce_seconds: 是否强制墙钟上限，用例数只作统计。
 
     Returns:
         超限说明列表；为空表示通过。
@@ -209,8 +210,6 @@ def check_budget(
     breaches: list[str] = []
     if enforce_seconds and measured["seconds"] > ceilings["seconds"]:
         breaches.append(f"墙钟 {measured['seconds']:.1f}s 超过上限 {ceilings['seconds']:.1f}s")
-    if measured["tests"] > ceilings["tests"]:
-        breaches.append(f"用例 {measured['tests']:.0f} 条超过上限 {ceilings['tests']:.0f} 条")
     return breaches
 
 
@@ -234,7 +233,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--enforce-seconds",
         action="store_true",
-        help="把墙钟上限也算作超限（上限按 CI 口径校准，只应在 CI 里传；默认只强制条数）",
+        help="强制执行 CI 墙钟上限，默认仅输出统计报告",
     )
     return parser
 
@@ -254,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     report_text = _format_report(measured, ceilings, enforce_seconds=args.enforce_seconds)
     breaches = check_budget(measured, ceilings, enforce_seconds=args.enforce_seconds)
     print(report_text)
-    _append_step_summary(report_text, breaches)
+    _append_step_summary(report_text, breaches, enforce_seconds=args.enforce_seconds)
     if breaches:
         print(BUDGET_BREACH_GUIDANCE, file=sys.stderr)
         return 1

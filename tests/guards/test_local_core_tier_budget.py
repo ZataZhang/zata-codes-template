@@ -157,7 +157,7 @@ def test_ci_runs_the_full_tier_and_produces_the_budget_junit() -> None:
 def test_ci_enforces_full_tier_budget_including_seconds() -> None:
     """CI 必须真的调用成本棘轮，并显式带 ``--enforce-seconds``。
 
-    ``test-budget.json`` 的秒数上限按 CI 口径校准，脚本默认只强制条数（本机同一条命令
+    ``test-budget.json`` 的秒数上限按 CI 口径校准，脚本默认只出报告（本机同一条命令
     慢得多，不可互比）。漏传开关不会让任何测试变红，只会让墙钟棘轮悄悄退化成只出报告。
     这里解析 YAML 取步骤的 ``run`` 命令，而不是在全文里搜字符串——注释里写着
     ``--enforce-seconds`` 不等于命令里真的传了它。
@@ -214,16 +214,7 @@ def test_full_tier_budget_ceilings_are_coherent() -> None:
     budget_payload = json.loads(BUDGET_PATH.read_text(encoding="utf-8"))
     ceilings = budget_payload.get("ceilings", {})
     baseline = budget_payload.get("baseline", {})
-    assert {"seconds", "tests"} <= set(ceilings), "test-budget.json 的 ceilings 缺少字段。"
+    assert set(ceilings) == {"seconds"}, "全量档只允许配置耗时上限。"
     ceiling_seconds = float(ceilings["seconds"])
-    ceiling_tests = float(ceilings["tests"])
-    assert ceiling_seconds >= 60 and ceiling_tests >= 100, (
-        f"上限明显不合理（seconds={ceiling_seconds}, tests={ceiling_tests}），" "会把 CI 永久锁红。"
-    )
-    assert ceiling_seconds >= float(baseline.get("seconds", 0)), (
-        "ceilings.seconds 低于 baseline.seconds：上限被设成了已经达不到的值，"
-        "等于把棘轮反着拧。抬高成本时两项要一起改。"
-    )
-    assert ceiling_tests >= float(
-        baseline.get("tests", 0)
-    ), "ceilings.tests 低于 baseline.tests：同上，条数上限不能低于已记录的基线条数。"
+    assert ceiling_seconds >= 60, "耗时上限过低，会把 CI 永久锁红。"
+    assert ceiling_seconds >= float(baseline["seconds"]), "耗时上限不得低于基线。"

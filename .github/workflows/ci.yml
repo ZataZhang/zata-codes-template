@@ -313,11 +313,11 @@ jobs:
       - name: Check full-tier test budget
         # 棘轮只对全量档的 junit 有意义，轻量档跳过。
         if: steps.test_tier.outputs.tier == 'full'
-        # 全量档成本棘轮：test-budget.json 里的 seconds / tests 上限在此比对 junit 结果。
+        # 全量档成本棘轮：test-budget.json 里的 seconds 上限在此比对 junit 结果。
         # 实测结果和超限后的瘦身指引写入 step summary。
         # 放在 job 末尾而不是紧跟测试步骤：超限只该让本 job 变红，不该让文档构建与
         # release 冒烟因为被跳过而少给一轮信号。
-        # `--enforce-seconds` 必须显式传：墙钟上限按 CI 口径校准，脚本默认只强制条数
+        # `--enforce-seconds` 必须显式传：墙钟上限按 CI 口径校准，脚本默认只出报告
         # （本机同一条命令慢得多，不可互比）；不传它，墙钟棘轮就只剩报告。
         run: >-
           uv run python scripts/shared/testing/check_test_budget.py

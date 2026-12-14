@@ -1131,9 +1131,7 @@ test-changed:
 test-tier-report top="15":
     cd "{{justfile_directory()}}" && uv run python scripts/shared/testing/test_tiers.py report --top {{top}}
 
-# 检查全量测试档成本是否超过 test-budget.json 的上限（棘轮）。本机只强制条数上限：
-# 墙钟上限按 CI 口径校准，本机同一条命令更慢且随机器状态波动，数字不可互比，所以墙钟在这里
-# 只报告，CI 的步骤才带 `--enforce-seconds` 强制它。
+# 从 JUnit 汇总全量档耗时与用例数。本地只报告，CI 通过 --enforce-seconds 检查耗时。
 # Usage:
 #   just test-budget                      # 跑全量档（模板约 1～2 分钟）生成 junit 并检查
 #   just test-budget .test-budget-junit.xml   # 只检查已有 junit
