@@ -201,9 +201,12 @@ PR 上反复跑全量会把每次小改动的反馈拉到分钟级，打断心�
 全量放到合入 main 之后：
 
 - `Choose test tier` 步骤调用 `test_tiers.py ci-tier`，以 `TEST_TIERS_BASE_REF=HEAD^1`（PR
-  合并提交的第一父提交，即目标分支）为基线收集改动。改动**全部**是 `src/backend/` 或 `tests/`
-  下的 Python 文件、且不碰全局影响面时走轻量档，否则走全量档。justfile、依赖锁、脚本、迁移、
-  workflow 这类改动没有可靠的「改动 → 测试」映射，宁可全量也不给假绿。
+  合并提交的第一父提交，即目标分支）为基线收集改动。排除文档和图片后，`src/backend/` 或
+  `tests/` 下的非全局 Python 文件可走轻量档。justfile、依赖锁、脚本、迁移、workflow 等
+  无法映射或影响全局的改动仍走全量档。CI 保留删除记录，本地选测只选现存文件。
+- 根目录 `mkdocs.yml` 仅修改已有的顶层 `nav` 列表时，可单独或与上述轻量改动一起走轻量档。
+  两档都运行 `uv run mkdocs build --strict`。插件、主题、扩展等配置变化，新增或删除配置文件，
+  以及无法可靠比较的情况（基线缺失、YAML 解析失败、别名、重复导航键）均回退全量档。
 - 轻量档复用本地核心档的 `--core-tier` 选择，但把 `JUST_MAPPED_BUDGET_SECONDS` 放开，映射到的
   测试全部跑。成本棘轮只对全量档的 junit 生效，轻量档跳过。
 - push 到 main 一律跑全量档。main 失败时 `report-main-failure` job 开一个「main CI 失败」Issue

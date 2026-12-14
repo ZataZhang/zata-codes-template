@@ -15,6 +15,18 @@
 - 变量是否属于密钥，只决定示例中能否出现真实值；不会让可选变量自动变成默认启用项。
 - 仅供独立部署脚本使用的变量可以留在项目 `.env.example` 中作为注释说明，但不得以未注释空值注入默认应用环境。
 
+## 工作树的增量测试缓存
+
+启用 pytest-testmon 的项目在本机默认范围的 `just test` 通过后，将一份 SQLite 快照原子写入
+Git 公共目录的 `worktree-testmon.sqlite`。每个仓库只保留一份，删除来源工作树不会删除快照。
+新工作树按修改时间从这份快照和主目录的 `.testmondata` 中选取兼容的副本。使用目标环境中
+testmon 2.2 的 `TestmonData._init_for_local_run` 和 `fetch_or_create_environment` 的比对口径，
+检查默认环境的 Python 版本、依赖和测试记录。不会改写环境标识、覆盖目标现有缓存或复制测试通过标记。
+
+没有兼容快照时首次运行会重新采集。缓存操作失败不阻止创建工作树或改变测试结果。
+`WORKTREE_SKIP_TESTMON_SEED=true` 关闭快照读写，自定义 `TESTMON_DATAFILE` 时也不参与共享。
+未安装 testmon 的项目不发布快照，仍保留原先从主目录复制已有 SQLite 缓存的行为。
+
 ## Preferred Tools
 
 ### Python

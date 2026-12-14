@@ -185,7 +185,7 @@ jobs:
 
       # PR 跑轻量档、main 跑全量档：PR 只验与改动相关的测试，让反馈回到一两分钟内；
       # 全量由合入 main 后的这一步兜底，红了由 report-main-failure 开 Issue 提醒。
-      # 改动无法可靠映射到测试（justfile、依赖锁、shared 等）时 PR 也直接跑全量档。
+      # 纯 MkDocs 导航改动由下方严格文档构建覆盖，其他无法映射或全局改动仍跑全量。
       - name: Choose test tier
         id: test_tier
         env:
