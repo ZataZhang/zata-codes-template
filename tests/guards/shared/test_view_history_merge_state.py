@@ -290,3 +290,16 @@ def test_commit_rows_carry_author_time_and_diff_stats(tmp_path: Path) -> None:
     ).payload
     newest_commit_stats = stats_payload["stats_by_commit"][commit_rows[0]["hash"]]
     assert newest_commit_stats == {"files": 1, "insertions": 1, "deletions": 0}
+
+
+def test_stash_snapshots_do_not_split_history_pages(tmp_path: Path) -> None:
+    """仅含未跟踪文件的储藏也占一行，下一页直接回到基点，统计同步翻页。"""
+    _initialize_repository(tmp_path)
+    base_hash = _run_git(tmp_path, "rev-parse", "HEAD").strip()
+    (tmp_path / "draft.txt").write_text("draft", encoding="utf-8")
+    _run_git(tmp_path, "stash", "push", "-u", "-m", "draft")
+    first_page = history.build_git_history_payload(tmp_path, offset=0, limit=1).payload
+    assert first_page["rows"][0]["is_stash"]
+    second_page = history.build_git_history_payload(tmp_path, offset=1, limit=2).payload
+    assert [row["hash"] for row in second_page["rows"] if row["kind"] == "commit"] == [base_hash]
+    assert list(history._read_history_diff_stats(tmp_path, offset=1, limit=2)) == [base_hash]

@@ -671,6 +671,7 @@ body.is-resizing-history, body.is-resizing-history * { cursor: col-resize !impor
 /* 允许收缩，但不能缩没：以前 `flex: none` 让引用宽度恒等于内容宽度，窄栏里只能往外溢；
    现在先压缩、至少留出一个可读胶囊的宽度——分支名是这一行最该先看到的信息。 */
 .history-commit-refs { display: flex; min-width: 72px; max-width: 55%; flex: 0 1 auto; gap: 4px; overflow: hidden; }
+.history-commit-refs:empty { display: none; }
 .history-commit-refs .history-ref { min-width: 22px; flex: 0 1 auto; }
 /* 每一行都是独立的 grid，列宽必须写死，否则作者、统计、时间的起点会逐行漂移。 */
 .history-commit-author {
@@ -718,6 +719,7 @@ body.is-resizing-history, body.is-resizing-history * { cursor: col-resize !impor
 .history-ref.is-local { background: color-mix(in oklab, var(--success) 13%, var(--card)); color: var(--success); }
 .history-ref.is-remote { background: color-mix(in oklab, oklch(0.6 0.16 250) 13%, var(--card)); color: oklch(0.48 0.14 250); }
 .history-ref.is-head { background: var(--primary); color: var(--primary-foreground); }
+.history-ref.is-stash { flex: none; background: var(--muted); color: var(--foreground); border: 1px dashed var(--muted-foreground); }
 .history-ref.is-tag { background: color-mix(in oklab, oklch(0.7 0.15 80) 24%, var(--card)); color: oklch(0.48 0.12 70); }
 /* 宽窗口把提交信息与文件列表、逐行 diff 分栏；窄窗口再由断点改成上下堆叠。 */
 .history-detail-pane { min-width: 0; min-height: 0; overflow: hidden; background: var(--card); }

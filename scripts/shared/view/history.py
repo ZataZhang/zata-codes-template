@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 import workspace
@@ -68,6 +69,39 @@ def _read_author_github_username(author_email: str) -> str:
     return noreply_match.group("login") if noreply_match else ""
 
 
+def _run_history_log(repository_root: Path, *log_options: str) -> str:
+    """让提交图和统计按同一顺序分页，仅把最新储藏连接到创建时的基点。"""
+    stash_hash = workspace._run_git(
+        repository_root,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/stash",
+        allowed_exit_codes=frozenset({0, 1}),
+    ).strip()
+    if not stash_hash:
+        return workspace._run_git(repository_root, "log", "--all", *log_options, "--", ".")
+
+    # 仅在本次 Git 子进程里改写父边，不修改仓库，也不影响普通合并提交。
+    git_prefix, base_hash = workspace._run_git(
+        repository_root, "rev-parse", "--show-prefix", f"{stash_hash}^1"
+    ).splitlines()
+    path_filter = (".",) if git_prefix else ()
+    with tempfile.TemporaryDirectory(prefix="zview-history-") as scratch_directory:
+        graft_path = Path(scratch_directory) / "grafts"
+        graft_path.write_text(f"{stash_hash} {base_hash}\n", encoding="utf-8")
+        # 根目录的路径过滤会把只有未跟踪文件的储藏当作空提交隐藏。
+        return workspace._run_git(
+            repository_root,
+            "log",
+            "--all",
+            *log_options,
+            "--",
+            *path_filter,
+            environment_overrides={"GIT_GRAFT_FILE": str(graft_path)},
+        )
+
+
 def _read_history_diff_stats(
     repository_root: Path,
     *,
@@ -87,18 +121,14 @@ def _read_history_diff_stats(
     Returns:
         dict[str, dict[str, int]]: 完整哈希到 files / insertions / deletions 的映射。
     """
-    raw_stats_output = workspace._run_git(
+    raw_stats_output = _run_history_log(
         repository_root,
-        "log",
-        "--all",
         "--date-order",
         "--color=never",
         f"--skip={offset}",
         f"--max-count={limit}",
         "--pretty=format:%x1e%H",
         "--shortstat",
-        "--",
-        ".",
     )
     diff_stats_by_commit: dict[str, dict[str, int]] = {}
     for raw_record in raw_stats_output.split(_HISTORY_RECORD_MARKER):
@@ -157,10 +187,8 @@ def build_git_history_payload(
     if invalid_page_payload is not None:
         return invalid_page_payload
 
-    raw_graph_output = workspace._run_git(
+    raw_graph_output = _run_history_log(
         repository_root,
-        "log",
-        "--all",
         "--graph",
         "--decorate=short",
         f"--date={_HISTORY_DATE_FORMAT}",
@@ -169,8 +197,6 @@ def build_git_history_payload(
         f"--skip={offset}",
         f"--max-count={limit}",
         f"--pretty=format:{_HISTORY_FORMAT}",
-        "--",
-        ".",
     )
     branch_refs, refs_by_commit, base_branch_name = _read_branch_refs(
         repository_root, include_merge_states=False
@@ -232,6 +258,7 @@ def build_git_history_payload(
                 "stats": None,
                 "subject": clean_subject,
                 "refs": ref_names,
+                "is_stash": "refs/stash" in raw_decorations.split(", "),
                 "is_head": full_hash == current_head_hash,
             }
         )

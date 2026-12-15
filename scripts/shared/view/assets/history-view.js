@@ -447,26 +447,32 @@ import { buildHistoryActionButton, createHistoryDetail } from "./history-detail.
       graphList.className = "history-graph-list";
       const mergedLaneBranchByCommit = buildMergedLaneBranchByCommit();
       const authorGithubUsernameByName = buildAuthorGithubUsernameByName();
+      let previousGraphLine = "";
       for (const historyPage of historyState.historyPages) {
         const pageSection = document.createElement("div");
         pageSection.className = "history-page";
-        let isFirstHistoryCommit = historyPage.offset === 0;
         for (const historyRow of historyPage.rows) {
           if (historyRow.kind === "commit") {
+            // 上一行的竖线或左右斜线都可能接入当前节点，跨页也要保留。
+            const column = historyRow.graph_prefix.indexOf("*");
+            const startsLane = !/[|*+]/.test(previousGraphLine[column] || "")
+              && previousGraphLine[column - 1] !== "\\"
+              && previousGraphLine[column + 1] !== "/";
             pageSection.append(
               buildHistoryCommitRow(
                 historyRow,
-                isFirstHistoryCommit,
+                startsLane,
                 mergedLaneBranchByCommit,
                 authorGithubUsernameByName,
               )
             );
-            isFirstHistoryCommit = false;
+            previousGraphLine = historyRow.graph_prefix;
           } else {
             const graphEdgeNode = document.createElement("div");
             graphEdgeNode.className = "history-edge-row";
             graphEdgeNode.append(buildHistoryGraphRail(historyRow.graph, "edge"));
             pageSection.append(graphEdgeNode);
+            previousGraphLine = historyRow.graph;
           }
         }
         graphList.append(pageSection);
@@ -856,14 +862,14 @@ import { buildHistoryActionButton, createHistoryDetail } from "./history-detail.
     /**
      * 渲染一个提交图节点，可显示分支引用并选择该提交。
      * @param {object} historyRow 服务端返回的提交图行。
-     * @param {boolean} isHistoryTopCommit 是否为历史列表中的第一条提交。
+     * @param {boolean} startsLane 当前节点上方是否没有连线。
      * @param {Map<string, object>} mergedLaneBranchByCommit 提交哈希到已合入分支的映射。
      * @param {Map<string, string>} authorGithubUsernameByName 作者名（小写）到 GitHub 登录名的映射。
      * @returns {HTMLButtonElement} 可交互的提交行。
      */
     function buildHistoryCommitRow(
       historyRow,
-      isHistoryTopCommit = false,
+      startsLane = false,
       mergedLaneBranchByCommit = new Map(),
       authorGithubUsernameByName = new Map()
     ) {
@@ -879,7 +885,7 @@ import { buildHistoryActionButton, createHistoryDetail } from "./history-detail.
       const graphPrefixNode = buildHistoryGraphRail(
         historyRow.graph_prefix,
         "commit",
-        isHistoryTopCommit
+        startsLane
       );
       graphPrefixNode.classList.add("history-graph-prefix");
       const hasBranchRef = historyRow.refs.some(
@@ -925,6 +931,9 @@ import { buildHistoryActionButton, createHistoryDetail } from "./history-detail.
       const commitHashNode = document.createElement("span");
       commitHashNode.className = "history-commit-hash mono";
       commitHashNode.textContent = historyRow.short_hash;
+      if (historyRow.is_stash) {
+        commitSummary.append(buildHistoryRefBadge({ name: "stash@{0}", kind: "stash" }));
+      }
       commitSummary.append(commitSubjectNode, commitRefs);
       commitButton.append(
         graphPrefixNode,
@@ -944,10 +953,10 @@ import { buildHistoryActionButton, createHistoryDetail } from "./history-detail.
      * 把 Git 的字符图转换成彩色轨道、连接线和圆形提交节点。
      * @param {string} graphLine Git 输出的一行图形前缀。
      * @param {"commit" | "edge"} rowKind 当前行是提交行还是连接行。
-     * @param {boolean} isHistoryTopCommit 是否为历史列表中的第一条提交。
+     * @param {boolean} startsLane 当前节点上方是否没有连线。
      * @returns {SVGSVGElement} 装饰性提交图轨道。
      */
-    function buildHistoryGraphRail(graphLine, rowKind, isHistoryTopCommit = false) {
+    function buildHistoryGraphRail(graphLine, rowKind, startsLane = false) {
       const isCommitRow = rowKind === "commit";
       const graphHeight = isCommitRow ? 24 : 14;
       let graphWidth = Math.max(
@@ -987,7 +996,7 @@ import { buildHistoryActionButton, createHistoryDetail } from "./history-detail.
         graphSegment.classList.add("history-graph-segment", `is-lane-${graphLaneIndex}`);
 
         if (graphGlyph === "|" || graphGlyph === "*" || graphGlyph === "+") {
-          const graphSegmentStartY = isHistoryTopCommit && graphGlyph === "*"
+          const graphSegmentStartY = startsLane && graphGlyph === "*"
             ? graphHeight / 2
             : 1;
           graphSegment.setAttribute(
@@ -1038,6 +1047,9 @@ import { buildHistoryActionButton, createHistoryDetail } from "./history-detail.
             : refLabel.kind === "head"
               ? "当前 HEAD"
               : `Git 标签：${refLabel.name}`;
+      if (refLabel.kind === "stash") {
+        refBadge.title = "最近一次本地储藏，连线指向创建时的提交。已折叠暂存区和未跟踪文件快照。";
+      }
       if (isBranchAlreadyMerged(refLabel)) {
         // 已进基准分支的引用降低存在感：它们在图上仍是独立泳道，容易让人误以为待合并。
         refBadge.classList.add("is-already-merged");
