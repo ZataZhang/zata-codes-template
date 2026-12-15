@@ -58,3 +58,38 @@ def test_frontmatter_and_malformed_table_remain_readable(
         assert markdown_path.read_text(encoding="utf-8") == source_text.replace(
             "- [ ] real task", "- [x] real task"
         )
+
+
+def test_math_preserves_tex_and_ignores_code_and_prices(
+    running_view_server: view_fixtures.RunningViewServer,
+) -> None:
+    """四种公式先于 Markdown 转义和强调解析，代码及普通价格保持原样。"""
+    markdown_path = running_view_server.repository_root / "docs" / "guide.md"
+    markdown_path.write_text(
+        r"""\(f_\theta(x)_j\) 和 $x_i$，价格 $5 和 $10。
+
+$$
+h_C=f_\theta(x_C),\qquad y_j=g_\phi(x)_j
+$$
+
+\[a < b <script>\]
+
+`$literal$`
+
+```python
+print(r"\(code\)")
+```
+""",
+        encoding="utf-8",
+    )
+    status_code, preview_body = running_view_server.request("/api/markdown?path=docs/guide.md")
+    assert status_code == 200
+    preview_html = preview_body["html"]
+    assert preview_html.count('class="math inline"') == 2
+    assert preview_html.count('class="math block"') == 2
+    assert r"f_\theta(x)_j" in preview_html
+    assert r"h_C=f_\theta(x_C),\qquad y_j=g_\phi(x)_j" in preview_html
+    assert "a &lt; b &lt;script&gt;" in preview_html
+    assert "价格 $5 和 $10" in preview_html
+    assert "<code>$literal$</code>" in preview_html
+    assert r"\(code\)" in preview_html

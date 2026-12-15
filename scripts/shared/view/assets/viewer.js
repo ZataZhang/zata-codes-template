@@ -2571,39 +2571,50 @@
     renderCodeLines(fileBody.lines);
   }
 
-  /** 那份 mermaid 资源的加载过程（含已加载完成的），null 表示还没取过。 */
-  let mermaidLoadPromise = null;
+  const previewLibraries = new Map();
 
-  /**
-   * 取回 mermaid 的资源。
-   *
-   * 按需取：页面里没有图时一个字节都不请求——把 3.5 MB 的 mermaid 写进 index.html 会让每个
-   * 页面都为它付一次解析成本。取过一次就记着这份 Promise，失败时清回 null，让下一次预览还能
-   * 再试（服务在跑就基本不会失败；真取不到时图块退回代码块，见 renderMermaidDiagrams）。
-   * @returns {Promise<object>} mermaid 的全局对象。
-   */
-  function loadMermaidLibrary() {
-    if (mermaidLoadPromise === null) {
-      mermaidLoadPromise = new Promise((resolve, reject) => {
-        const mermaidScriptNode = document.createElement("script");
-        mermaidScriptNode.nonce = VIEWER_SCRIPT_NONCE;
-        mermaidScriptNode.src = "/assets/mermaid.min.js";
-        mermaidScriptNode.addEventListener("load", () => {
-          if (window.mermaid) {
-            resolve(window.mermaid);
-            return;
-          }
-          mermaidLoadPromise = null;
-          reject(new Error("mermaid 资源没有挂到全局对象上"));
+  /** 只加载调用方指定的本地库。失败后移除缓存，让下次预览可以重试。 */
+  function loadPreviewLibrary(name) {
+    if (!previewLibraries.has(name)) {
+      const pending = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.nonce = VIEWER_SCRIPT_NONCE;
+        script.src = `/assets/${name}.min.js`;
+        script.addEventListener("load", () => {
+          if (window[name]) resolve(window[name]);
+          else reject(new Error(`${name} 资源没有挂到全局对象上`));
         });
-        mermaidScriptNode.addEventListener("error", () => {
-          mermaidLoadPromise = null;
-          reject(new Error("mermaid 资源取不到"));
-        });
-        document.head.append(mermaidScriptNode);
+        script.addEventListener("error", () => reject(new Error(`${name} 资源取不到`)));
+        document.head.append(script);
       });
+      previewLibraries.set(name, pending);
+      pending.catch(() => previewLibraries.delete(name));
     }
-    return mermaidLoadPromise;
+    return previewLibraries.get(name);
+  }
+
+  /** 仅处理解析器标记的公式。单个公式失败时保留原文，不影响后续公式。 */
+  async function renderMarkdownMath(previewNode) {
+    const formulas = previewNode.querySelectorAll("span.math.inline, div.math.block, div.math.inline");
+    if (!formulas.length) return;
+    let katex;
+    try {
+      katex = await loadPreviewLibrary("katex");
+    } catch {
+      if (previewNode.isConnected) elements.statusHint.textContent = "公式资源加载失败，已保留原文";
+      return;
+    }
+    for (const formula of formulas) {
+      const source = formula.textContent.trim();
+      try {
+        katex.render(source, formula, {
+          output: "mathml", displayMode: formula.tagName === "DIV", trust: false, maxSize: 20,
+        });
+      } catch {
+        formula.textContent = source;
+        formula.title = "公式解析失败，已保留原文";
+      }
+    }
   }
 
   /**
@@ -2625,7 +2636,7 @@
     }
     let mermaidLibrary;
     try {
-      mermaidLibrary = await loadMermaidLibrary();
+      mermaidLibrary = await loadPreviewLibrary("mermaid");
     } catch (loadError) {
       elements.statusHint.textContent = `文件视图 · ${loadError.message}，Mermaid 图按源码显示`;
       return;
@@ -2668,7 +2679,7 @@
     elements.viewerBody.replaceChildren(previewNode);
     bindMarkdownTaskCheckboxes(previewNode, viewState.loadedFile.path);
     elements.statusHint.textContent = "文件视图 · Markdown 预览（服务端渲染）";
-    await renderMermaidDiagrams(previewNode);
+    await Promise.all([renderMarkdownMath(previewNode), renderMermaidDiagrams(previewNode)]);
   }
 
   /**

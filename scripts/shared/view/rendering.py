@@ -180,7 +180,9 @@ def render_markdown_document(source_text: str) -> str | None:
     try:
         import yaml
         from markdown_it import MarkdownIt
+        from mdit_py_plugins.dollarmath import dollarmath_plugin
         from mdit_py_plugins.tasklists import tasklists_plugin
+        from mdit_py_plugins.texmath import texmath_plugin
     except ImportError:
         return None
     metadata_text, body_text = _split_markdown_frontmatter(source_text)
@@ -203,6 +205,17 @@ def render_markdown_document(source_text: str) -> str | None:
         MarkdownIt("commonmark", {"html": True, "xhtmlOut": True})
         .enable(["table", "strikethrough"])
         .use(tasklists_plugin)
+        # 两种分隔符共用 math_inline / math_block。最后注册的美元插件负责统一转义，
+        # 避免 TeX 里的尖括号被解释为 HTML；不启用另一套带编号的原始模板。
+        .use(texmath_plugin, delimiters="brackets")
+        .disable("math_block_eqno")
+        .use(
+            dollarmath_plugin,
+            allow_space=False,
+            allow_digits=False,
+            allow_labels=False,
+            double_inline=True,
+        )
     )
     # 保留既有纯片段引用的原文约定，其余 URL 继续由解析器规范化。
     normalize_link = markdown_parser.normalizeLink

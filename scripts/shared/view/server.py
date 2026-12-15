@@ -62,6 +62,7 @@ _STATIC_CONTENT_TYPES_BY_FILENAME = {
     "viewer.js": "application/javascript; charset=utf-8",
     # 第三方产物（mermaid 的官方压缩包），只在页面真的遇到 mermaid 围栏时才按需取。
     # 版本、来源与校验和见 assets/viewer.js 顶部的说明。
+    "katex.min.js": "application/javascript; charset=utf-8",
     "mermaid.min.js": "application/javascript; charset=utf-8",
 }
 

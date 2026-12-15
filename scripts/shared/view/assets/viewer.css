@@ -917,6 +917,10 @@ body.is-resizing-history, body.is-resizing-history * { cursor: col-resize !impor
 .preview.markdown img { max-width: 100%; }
 .preview.markdown hr { border: 0; border-top: 1px solid var(--border); margin: 1.7em 0; }
 
+/* 原生 MathML 沿用正文颜色，长公式只在公式区域横向滚动。 */
+.preview.markdown div.math { overflow-x: auto; margin: 1em 0; padding: .35em 0; }
+.preview.markdown math { font-size: 1.12em; }
+
 /* mermaid 图：页面里的 mermaid.js 会把 `<pre class="mermaid">` 的内容换成它画的 SVG（服务端
    只负责把围栏换成这个块）。外框沿用上面的代码块做法，只把图居中。画不出来时——资源没取到、
    或图本身语法有错——块里留着的就是围栏源码，所以字体按代码块给等宽，降级形态与别的围栏一致。 */
