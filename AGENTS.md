@@ -28,7 +28,7 @@
 | `docs/ai-standards/frontend-design.md` | 新增或修改前端界面的布局、视觉、主题、组件或交互；制作需贴合产品的原型 | 不涉及界面的后端、文档或构建改动 |
 | `docs/ai-standards/reliability.md` | 设计、实现、评审或排查资金与权益变更、文件上传、外部调用、后台任务、重试及故障恢复时 | 不涉及这些流程或风险时 |
 | `docs/ai-standards/testing.md` | **任何代码变更开始前**；制定验证策略、收集证据或声称完成前必须重新核对；写 PRD 的 Realistic Validation Plan；**遇到测试失败或打算修改 `tests/guards/` 守卫测试时** | 仅改注释、纯文档排版或无可执行行为变化的纯配置 |
-| `docs/ai-standards/tooling.md` | 选择运行命令；用户要求提交或交付改动（按其中路由读取 PR 交付指南）；改 `justfile` / `pre-commit` / `mkdocs` / Docker 配置；处理 PRD 归档流程；处理 lint flag 或重复检测 hooks；撰写提交信息；清理本地 Git 分支 | 在已熟悉常用 `just` 命令、且本次不动工具链配置、不涉及 PR 交付时 |
+| `docs/ai-standards/tooling.md` | 选择运行命令；用户要求提交、推送或合并改动（按授权范围选择流程）；改 `justfile` / `pre-commit` / `mkdocs` / Docker 配置；处理 PRD 归档流程；处理 lint flag 或重复检测 hooks；撰写提交信息；清理本地 Git 分支 | 在已熟悉常用 `just` 命令、且本次不动工具链配置、不涉及 PR 交付时 |
 | `docs/ai-standards/alembic.md` | 新增、重命名或修改 Alembic migration；检查迁移链或 `down_revision` | 不涉及 `alembic/versions/` 时 |
 
 `tests/playwright-e2e/` 是独立 TypeScript/Node 包，遵循该目录自己的 `README.md`，不强制套用 Python 规范。
@@ -50,7 +50,7 @@
 - Python 文本文件 I/O 必须显式写 `encoding="utf-8"`
 - 变量命名必须具有来源、类型或状态语义，避免 `data`、`item`、`res`
 - 新增或修改代码前先搜索现有实现；禁止复制粘贴后微调，参数超过 4 个时收敛到对象
-- **Git 默认通过 PR 交付。** 用户明确要求提交或交付本次改动后，默认验证并提交本次改动、推送任务分支、创建或复用 PR，满足仓库合并条件后合入远端目标分支，无需逐步重复确认。用户明确限定范围时按其要求执行。未经授权，不主动暂存、提交、推送或发起 PR。详见[对话中的 PR 交付](docs/guides/ai-pr.md)。
+- **「提交」只做本地提交，「提交合并」默认通过 PR 合并。** 未经用户授权，不主动暂存、提交、推送或发起 PR。单说「提交」时，验证、暂存并在本地提交后停止。用户要求「提交合并」或「提交并合并」时，继续推送任务分支、创建或复用 PR，满足仓库条件后合入远端目标分支，无需逐步重复确认。用户明确限定范围时按其要求执行。详见[对话中的 PR 交付](docs/guides/ai-pr.md)。
 - 收尾时检查并及时清理已合并或过期且没有待保留改动的本地分支；squash/rebase merge 需核验 PR/MR 合并状态，不能只看提交祖先关系；有未合并工作或状态不明时保留。不要自动删除远端分支，详见 `docs/ai-standards/tooling.md` 的「本地分支清理」
 - 提交信息统一用英文并遵循 Conventional Commits（`type(scope): subject`，标题 ≤ 72 字符，正文解释 why），详见 `docs/ai-standards/tooling.md` 的 Commit Messages 小节
 - 单代码文件非空行不超过 1000 行；`just lint` 会对此发出警告
