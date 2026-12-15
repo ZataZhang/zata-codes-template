@@ -100,9 +100,10 @@ testmon 2.2 的 `TestmonData._init_for_local_run` 和 `fetch_or_create_environme
 
 ### 对话中的 PR 交付与数据留存
 
-用户在当前 Agent 对话里要求「帮我提 PR」时，先读[对话中的 PR 交付](../guides/ai-pr.md)，
-实现改动的工作应从独立 worktree 开始，避免切换用户当前分支或覆盖其工作区；由当前 Agent 准备上下文文件，
-再从该 worktree 调用 `just ai pr`。相关原话与 AI 整理分开，需求来源和真实验收状态必须如实填写。
+用户明确要求提交或交付本次改动时，默认按[对话中的 PR 交付](../guides/ai-pr.md)执行完整流程，直到确认 PR 已合入远端目标分支或遇到具体阻塞。只要求修改或验证时，不主动启动 Git 交付。
+用户明确限制范围时，在指定步骤停止。例如仅本地提交时不调用 `just ai pr`，也不推送或创建 Issue/PR。
+
+在独立 worktree 中实现，避免切换用户当前分支或覆盖其工作区。由当前 Agent 准备上下文文件，再从该 worktree 调用 `just ai pr`。相关原话与 AI 整理分开，需求来源和真实验收状态必须如实填写。
 没有 `just` 时，按 PR 指南用原生 `git worktree` 建立隔离目录；自动 PR 脚本仍要求 `just test`，不能把直接运行
 Python 脚本当作免除该依赖的方式。
 默认 `auto`，用户可选择仅创建或合并前确认；不因有权限就忽略未完成的真实验证。
