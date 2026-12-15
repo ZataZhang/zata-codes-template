@@ -49,6 +49,11 @@ nav:
   - 快速开始: getting-started.md
   - AI 规范:
       - 概览: ai-standards/index.md
+      - 共享 Checks:
+          - 选用、记录与维护: ai-standards/checks/index.md
+          - S3 兼容对象存储: ai-standards/checks/storage/s3.md
+          - 重试与故障恢复: ai-standards/checks/reliability/recovery.md
+          - Alembic 数据库迁移: ai-standards/checks/database/alembic.md
       - 架构规范: ai-standards/architecture.md
       - 代码复用规范: ai-standards/code-reuse.md
       - 命名规范: ai-standards/naming.md

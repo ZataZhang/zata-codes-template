@@ -50,6 +50,10 @@
 - `AGENTS.local.md` 必须被 Git 忽略；创建或迁移后使用 `git check-ignore AGENTS.local.md` 确认。该文件不保存密码、token 或私钥，凭据仍使用既有安全存储。
 - 这是仓库约定，不假定各 Agent 工具原生自动加载此文件；工具入口通过本页或显式引用引导读取。本地指令不覆盖更高优先级指令和用户当前明确要求。
 
+## Checks
+
+实现或审查变更时先看[共享 Checks 索引](checks/index.md)和项目的 `docs/checks/index.md`（若有），只读命中的主题。修复并验证故障后，按索引评估复用价值。项目特有检查留在本仓库，可共享的通用检查自动回传本地模板并同步当前项目。
+
 ## Standards Map
 
 - [Architecture](architecture.md) — 新增或评审公共入口、共享数据模型或跨模块文件格式时，核对「共享契约与业务规则的边界」。
