@@ -1064,3 +1064,30 @@ body.is-resizing-history, body.is-resizing-history * { cursor: col-resize !impor
 .preview.markdown .frontmatter-error { border-inline-start: 4px solid var(--destructive); background: var(--del); }
 .preview.markdown .frontmatter-error strong { color: var(--destructive); }
 .preview.markdown .frontmatter-error pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* 文件视图的目录导航。窄窗口只横向滚动路径，导航键固定可见。 */
+#directory-nav:not([hidden]) {
+  display: flex; align-items: center; flex: 0 0 100%; min-width: 0; gap: 3px;
+  padding-top: 7px; border-top: 1px solid var(--border);
+}
+#directory-nav button {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  height: 27px; padding: 0 6px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--foreground); font: inherit; cursor: pointer;
+}
+#directory-nav button:hover:enabled { background: var(--secondary); }
+#directory-nav button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+#directory-nav > button:disabled { opacity: .33; cursor: default; }
+#directory-nav svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+#directory-trail {
+  display: flex; align-items: center; min-width: 0; margin-left: 6px; padding-left: 8px;
+  border-left: 1px solid var(--border); overflow-x: auto; scrollbar-width: thin;
+  white-space: nowrap; font-size: 12px; color: var(--muted-foreground);
+}
+#directory-trail span { opacity: .65; margin: 0 2px; }
+#directory-trail button[aria-current] {
+  background: var(--secondary); font-weight: 650; cursor: default;
+}

@@ -85,6 +85,21 @@
     </button>
     <!-- 正计时：距上次刷新的时长。纯本地计时，不发任何请求（「不轮询」那条口径说的是请求）。 -->
     <span class="refresh-timer" id="refresh-timer" title="距上次刷新"></span>
+    <nav id="directory-nav" aria-label="目录导航" hidden>
+      <button type="button" title="后退" aria-label="后退" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+      </button>
+      <button type="button" title="前进" aria-label="前进" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+      </button>
+      <button type="button" title="上一级" aria-label="上一级" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+      </button>
+      <button type="button" title="仓库根目录" aria-label="仓库根目录" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H15v-7H9v7H3z"/></svg>
+      </button>
+      <div id="directory-trail"></div>
+    </nav>
   </header>
 
   <!-- 主体：左树右内容 -->
@@ -183,6 +198,7 @@
 
 <script nonce="__LOCAL_VIEW_SCRIPT_NONCE__" src="/assets/project-picker.js"></script>
 <script nonce="__LOCAL_VIEW_SCRIPT_NONCE__" src="/assets/worktree-picker.js"></script>
+<script nonce="__LOCAL_VIEW_SCRIPT_NONCE__" src="/assets/directory-navigation.js"></script>
 <script nonce="__LOCAL_VIEW_SCRIPT_NONCE__" src="/assets/viewer.js"></script>
 </body>
 </html>

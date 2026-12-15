@@ -16,6 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import instance
 import projects
 import workspace
 import workspace_read
@@ -167,6 +168,59 @@ def open_worktree_viewer_payload(
     if not resolved_target_path.is_dir():
         return workspace_read.build_refusal_payload(404, "所选 worktree 中没有当前查看的子目录。")
 
+    return _launch_directory(resolved_target_path, view_name)
+
+
+def navigation_directories(view_root: Path, git_available: bool) -> list[Path]:
+    """列出从当前目录到工作树根的路径，普通目录只允许上移一级。
+
+    Args:
+        view_root: 实例启动时解析的查看目录。
+        git_available: 当前实例是否处于 Git 工作树。
+
+    Returns:
+        可导航目录，当前目录在首位。路径失效时不扩大范围。
+    """
+    try:
+        if view_root.resolve(strict=True) != view_root:
+            return [view_root]
+        if git_available:
+            boundary = instance.resolve_repository_root(view_root)
+            depth = len(view_root.relative_to(boundary).parts)
+        else:
+            depth = int(view_root.parent != view_root)
+    except (OSError, RuntimeError, ValueError):
+        return [view_root]
+    return [view_root, *view_root.parents[:depth]]
+
+
+def open_ancestor_payload(
+    view_root: Path, git_available: bool, levels: object
+) -> workspace_read.WorkspacePayload:
+    """按服务端计算的层级打开祖先目录。
+
+    Args:
+        view_root: 当前查看目录。
+        git_available: 是否为 Git 模式。
+        levels: 向上移动的目录层数。
+
+    Returns:
+        目标查看器 URL 和原目录的相对前缀，或拒绝原因。
+    """
+    directories = navigation_directories(view_root, git_available)
+    if type(levels) is not int or not 0 < levels < len(directories):
+        return workspace_read.build_refusal_payload(400, "无法进入指定的上级目录。")
+    target = directories[levels]
+    result = _launch_directory(target, "files", no_fetch=True)
+    if result.status_code == 200:
+        result.payload["prefix"] = view_root.relative_to(target).as_posix()
+    return result
+
+
+def _launch_directory(
+    resolved_target_path: Path, view_name: str, *, no_fetch: bool = False
+) -> workspace_read.WorkspacePayload:
+    """在独立的目录范围内启动或复用查看器。"""
     launch_script_path = Path(__file__).resolve().with_name("launch.py")
     view_argument = "--files" if view_name == "files" else "--diff"
     try:
@@ -178,6 +232,7 @@ def open_worktree_viewer_payload(
                 str(launch_script_path),
                 "--global",
                 "--no-open",
+                *(["--no-fetch"] if no_fetch else []),
                 view_argument,
                 str(resolved_target_path),
             ],

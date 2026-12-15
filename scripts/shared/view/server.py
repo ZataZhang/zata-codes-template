@@ -7,8 +7,8 @@
 **写边界**：仓库侧的写操作是显式保存文本文件（``POST /api/file/save``）、从 Markdown 预览
 切换任务项（``POST /api/file/toggle-task``）和暂存（``POST /api/stage``，只做 ``git add``）。
 另有一条不写仓库的写路由 ``POST /api/open``：按文件路径把仓库内文件交给系统默认应用打开，
-或按 ``/api/worktrees`` 返回的标识启动/复用另一个 worktree 的 zview 实例。前一种会在用户机器上
-拉起应用；后一种只在 Git 已登记的 worktree 之间导航，不执行 ``git switch`` 或改写工作区。
+或按服务端限定的祖先层级、Git 已登记的工作区标识启动或复用对应的 zview 实例。
+导航不执行 ``git switch`` 或改写工作区。
 所有写路由都要求 ``Content-Type: application/json``：
 跨站表单式 POST 是「简单请求」，浏览器会直接发出去，而 JSON 类型会强制预检、预检又必然
 失败。查看器首页使用每次请求生成的 CSP 脚本 nonce；仓库原始 HTML/SVG 由 ``/raw/`` 返回时
@@ -57,6 +57,7 @@ _STATIC_CONTENT_TYPES_BY_FILENAME = {
     "history-detail.js": "application/javascript; charset=utf-8",
     "history-diffs.js": "application/javascript; charset=utf-8",
     "history-view.js": "application/javascript; charset=utf-8",
+    "directory-navigation.js": "application/javascript; charset=utf-8",
     "project-picker.js": "application/javascript; charset=utf-8",
     "worktree-picker.js": "application/javascript; charset=utf-8",
     "viewer.js": "application/javascript; charset=utf-8",
@@ -252,6 +253,12 @@ class ViewerRequestHandler(BaseHTTPRequestHandler):
                 workspace_info.payload["repo_name"] = worktrees.project_scope_path(
                     repository_root
                 ).name
+            directories = worktrees.navigation_directories(
+                repository_root, self.server.git_available
+            )
+            workspace_info.payload["directory_trail"] = [
+                directory.name or str(directory) for directory in reversed(directories)
+            ]
             self._serve_workspace_payload(workspace_info)
         elif route_path == "/api/project-tabs":
             self._send_json_payload(200, {"tabs": self.server.tabs.recent()})
@@ -523,6 +530,18 @@ class ViewerRequestHandler(BaseHTTPRequestHandler):
                 self._send_json_payload(failure_payload.status_code, failure_payload.payload)
                 return
 
+            if "ancestor_levels" in open_request:
+                if len(open_request) != 1:
+                    self._send_json_payload(400, {"error": "目录导航不接受其他参数。"})
+                    return
+                self._serve_workspace_payload(
+                    worktrees.open_ancestor_payload(
+                        self.server.repository_root,
+                        self.server.git_available,
+                        open_request["ancestor_levels"],
+                    )
+                )
+                return
             worktree_id = open_request.get("worktree_id")
             if worktree_id is not None:
                 view_name = open_request.get("view")

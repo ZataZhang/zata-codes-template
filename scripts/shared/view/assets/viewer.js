@@ -239,6 +239,12 @@
     return { status: response.status, body: responseBody };
   }
 
+  const directoryNav = window.createDirectoryNavigation({
+    requestJson, viewState, elements, selectPath, confirmDiscardFileEdits,
+    busy: () => viewState.isSavingFile || viewState.isLoadingEditableSource ||
+      viewState.isTogglingMarkdownTask || viewState.isOpeningWorktree || viewState.isRefreshing,
+  });
+
   const worktreePicker = window.zviewWorktreePicker.create({
     branchChip: elements.branchChip,
     branchPicker: elements.branchPicker,
@@ -269,6 +275,7 @@
   function applyWorkspaceInfo(workspaceInfo) {
     viewState.gitAvailable = workspaceInfo.git_available !== false;
     viewState.viewRootPath = workspaceInfo.view_root_path || "";
+    directoryNav.load(workspaceInfo.directory_trail);
     if (!viewState.gitAvailable) {
       viewState.view = FILES_VIEW;
       viewState.historicalCommitContext = null;
@@ -1003,6 +1010,7 @@
         ? "改动文件"
         : "文件树";
     elements.treeTitle.replaceChildren(treeTitleNode);
+    directoryNav.show(viewState.view === FILES_VIEW);
     elements.ignoredToggle.hidden =
       !viewState.gitAvailable || isDiffView || isHistoryView;
     renderIgnoredFilesToggle();
@@ -2159,6 +2167,7 @@
       return;
     }
     viewState.selectedPath = repositoryPath;
+    if (viewState.view === FILES_VIEW) directoryNav.visit(repositoryPath);
     if (viewState.view === FILES_VIEW && !viewState.openedFilePaths.includes(repositoryPath)) {
       viewState.openedFilePaths = [...viewState.openedFilePaths, repositoryPath];
     }
