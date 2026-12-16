@@ -540,16 +540,20 @@ def select_changed_tests(change_paths: list[str]) -> tuple[list[str], bool, list
             continue
         layer = change_path.split("/")[2] if change_path.startswith("src/backend/") else ""
         test_dirs = LAYER_TEST_DIRS.get(layer, DEFAULT_TEST_DIRS)
-        for test_dir in test_dirs:
-            if not any(test_file.startswith(test_dir + "/") for test_file in test_files):
-                continue
-            selected.update(
-                test_file
-                for test_file in test_files
-                if test_file.startswith(test_dir + "/")
-                and _tokenize(Path(test_file).stem) & _tokenize(Path(change_path).stem)
-            )
-        reasons.append(f"{change_path} -> {'/'.join(test_dirs)} 同名词根")
+        # 有些项目将测试直接放在 tests/，或按测试类型组织非分层的 Python 包。
+        source_change = change_path.startswith("src/")
+        if source_change and not layer:
+            test_dirs += ("tests/unit", "tests/integration", "tests/cli")
+        prefixes = tuple(directory + "/" for directory in test_dirs)
+        tokens = _tokenize(Path(change_path).stem)
+        for test_file in test_files:
+            in_root = source_change and test_file.rpartition("/")[0] == "tests"
+            if (in_root or test_file.startswith(prefixes)) and tokens & _tokenize(
+                Path(test_file).stem
+            ):
+                selected.add(test_file)
+        scope = (*test_dirs, "tests/*.py") if source_change else test_dirs
+        reasons.append(f"{change_path} -> {', '.join(scope)} 同名词根")
 
     return sorted(selected), needs_full_run, reasons
 

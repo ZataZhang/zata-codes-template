@@ -154,8 +154,8 @@ sync 分发的 `scripts/shared/testing/test_tiers.py`）。规则：
 仍然跑它，不存在「关掉不测」。耗时基线（`.test_durations.json`）是刷新那一刻机器速度的快照，
 刷新后用 `just bench-test` 复核；担心机器忙时越线就用 `just test-core-refresh --budget <秒>`
 收紧。`--budget` / `--avg-cap` 只管这一次刷新，守卫 `test_core_set_stays_inside_serial_budget`
-仍按脚本默认值判，所以它们只能收紧；要永久改预算，改 `test_tiers.py` 的
-`DEFAULT_SERIAL_BUDGET_SECONDS`。
+仍按脚本默认值判，所以它们只能收紧；要永久改预算，在项目根 `justfile` 和 CI 统一配置
+`JUST_CORE_BUDGET_SECONDS`。
 
 名单腐烂没有自动告警：守卫只对基线里**上次刷新时**记录的耗时求和，`just bench-test` 只能在本机
 手动量。发现 `just test` 超 30s、或用例明显变慢时执行 `just test-core-refresh`，生成物
@@ -241,13 +241,13 @@ PR 上反复跑全量会把每次小改动的反馈拉到分钟级，打断心�
 
 ### 派生项目如何接入
 
-随 `just sync-template` 分发的（上游所有）：`scripts/shared/testing/*`（选集、棘轮、瘦身证据）、
-`tests/guards/shared/test_test_tiers.py` 与 `test_check_test_budget.py`、本页文档。**项目只应通过
+随 `just sync-template` 分发的（上游所有）：`justfile.shared` 中的五条测试分层命令、`scripts/shared/testing/*`（选集、棘轮、瘦身证据）、
+`tests/guards/shared/test_test_tiers.py`、`test_check_test_budget.py` 和 `test_tier_recipes.py`。**项目只应通过
 下面这些项目自有的入口定制，直接改共享脚本会在下次 sync 被覆盖：**
 
 | 项目自有项 | 作用 |
 |---|---|
-| 根 `justfile` 的 `export JUST_LOCAL_TEST_FLAGS := "... --core-tier -n4"` 与 `test-*` recipe | 把核心档接到 `just test`；recipe 照模板对照合并 |
+| 根 `justfile` 的 `export JUST_LOCAL_TEST_FLAGS := "... --core-tier -n4"` | 把核心档接到 `just test`，移除旧版同名命令以使用共享实现 |
 | `tests/conftest.py` 的 `--core-tier` 选项、`pytest_ignore_collect`、终端汇总与守卫 | 按模板 conftest 对照合并 |
 | `pytest.ini` 的 `core` marker | 注册「钉住」标记 |
 | `tests/core_set.txt`、`.test_durations.json`、`test-budget.json` | 按项目自己的实测由 `just test-core-refresh` 生成，上限按项目 CI 口径校准 |

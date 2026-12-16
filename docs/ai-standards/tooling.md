@@ -149,6 +149,9 @@ gh api repos/<owner>/<repo>/check-runs/<job-id>/annotations --jq '.[].message'
 
 仓库根目录下的 `just` 入口被拆分为两层，分别由模板上游和派生项目自己拥有：
 
+- 默认未配置 `test-budget.json` 时，本地只显示 JUnit 实测值。显式指定预算文件或启用 `--enforce-seconds` 时仍要求文件有效。定向补跑、名单刷新和预算采集沿用项目的 `JUST_FULL_TEST_FLAGS`，避免增量插件再次过滤选集。
+- 测试分层的五条命令 `test-changed`、`test-core-refresh`、`test-tier-report`、`test-budget`、`test-debt` 统一由 `justfile.shared` 调用 `scripts/shared/testing/`。修复时先改模板，再同步共享入口与脚本。各项目保留自己的 `JUST_LOCAL_TEST_FLAGS`、`tests/conftest.py`、`tests/core_set.txt`、`.test_durations.json` 和 `test-budget.json`。
+- 旧项目首次迁移时，删除根 `justfile` 中这五个同名定义，避免覆盖共享命令。把 conftest、CI 和测试中的旧脚本路径改为共享路径，确认没有引用后再删除旧副本。用 `just test-tier-report` 和 `just test-changed` 检查本项目的名单和选集。
 - `justfile.shared`：模板上游维护的共享 recipe 集合，由 `just sync-template` 同步。所有项目无关的脚手架命令（`sync`、`lint`、`test`、`ci-local`、`docs-serve`、`clean`、`release`、`check`、`codex-notify`、`staged_changes`、`worktree`、`implement`、`sync-template`、`e2e`、`e2e-install`、`export-env-encrypted` 以及内部 `_check-completion`）都在这里。**不要手改这个文件**——改了下次 `just sync-template` 会提示覆盖。
 - `justfile`：项目私有入口，第一行启用 `set allow-duplicate-recipes` 后通过 `import 'justfile.shared'` 引入共享层，之后只保留与项目结构耦合、仅模板维护者使用，或会触达本机 AI 工具目录的 recipe：`default`、`run`、`down`、`frontend`、`ops`、`sync-local-skills`、`copy`。派生项目可以自由增删此文件中的 recipe，`just sync-template` 默认会跳过它。
 - 注意上述 recipe 清单描述的是**模板仓自身**的 justfile。`just copy` 会把 `copy` 段（含其后的 `e2e-evidence`、`bench-test`）从派生项目的 justfile 剥掉——只有模板维护者需要派生新项目，因此派生项目的 justfile 不以 `copy` recipe 结尾是预期状态，守卫测试 `test_runtime_port_state` 对 copy 相关断言按段落是否存在条件执行。
