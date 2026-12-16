@@ -1880,6 +1880,27 @@ def test_plain_move_diff_shows_only_the_changed_hunks(
     assert "note-01" not in [row["text"] for row in response_body["rows"]]
 
 
+def test_image_rename_probe_skips_unchanged_filtered_files(tmp_path: Path) -> None:
+    """有删除和新增图片时，列表和单图查询均不应重新过滤未改动的大文件。"""
+    repository = _build_plain_move_repository(tmp_path / "filtered-repo")
+    _run_git(repository, "config", "filter.probe.clean", "echo hit >> .git/filter-log && cat")
+    (repository / ".gitattributes").write_text("*.asset filter=probe\n", encoding="utf-8")
+    (repository / "unchanged.asset").write_bytes(b"unchanged")
+    # 时间戳与索引同秒时，Git 会主动重读文件以排除同一时刻的修改。
+    os.utime(repository / "unchanged.asset", (1700000000, 1700000000))
+    _run_git(repository, "add", ".gitattributes", "unchanged.asset")
+    _run_git(repository, "commit", "-m", "track filtered asset")
+    filter_log = repository / ".git" / "filter-log"
+    assert filter_log.is_file()
+    filter_log.unlink()
+    (repository / "new.png").write_bytes(b"\x89PNG\r\n\x1a\n\0")
+
+    assert workspace.build_changes_payload(repository).status_code == 200
+    preview = workspace.build_diff_payload(repository, "new.png", "untracked")
+    assert preview.payload["image_comparison"]
+    assert not filter_log.exists()
+
+
 def test_rename_detection_never_writes_the_real_index_or_leaks_its_scratch_index(
     moved_file_view_server: RunningViewServer, tmp_path: Path
 ) -> None:

@@ -860,9 +860,7 @@ def build_changes_payload(repository_root: Path) -> WorkspacePayload:
     都要知道自己面对的是哪一种，合并只发生在显示层。
 
     未跟踪那一段的**路径集合**仍与 ``git ls-files --others`` 逐项一致，只是其中被认出是某处
-    工作区删除的重命名目的地时改成 ``R`` 形态（带旧路径与真实增删）。已暂存的改动先算出来，
-    是因为「哪些删除可以配对」得拿真实未暂存分区去核对，不能只信一次性索引那个以 ``HEAD``
-    为底的视图。
+    工作区删除的重命名目的地时改成 ``R`` 形态（带旧路径与真实增删）。
     """
     changed_files_by_section: dict[str, list[dict[str, object]]] = {
         section_name: _collect_index_section_files(repository_root, section_name)
@@ -963,12 +961,8 @@ def _detect_worktree_rename_sources(
     一次性索引补齐（见 :func:`_scratch_index_environment`）。产出的键是**新路径**：界面上显示
     ``R`` 的那一行永远是目的地，与终端 ``--name-only`` 的口径一致。
 
-    配对结果还要与真实未暂存分区交叉核对：一次性索引以 ``HEAD`` 为底，会把「已暂存的删除」也
-    看成工作区删除，只信它就会把已经进过索引的重命名误报成工作区改动。因此只有「新路径确实未
-    跟踪、且旧路径确实在真实未暂存分区里是 ``D``」的条目才算数。
-
-    这是纯增益的一步：配不出来、``git`` 报错、仓库没有 HEAD，都只是退回今天的行为（新文件照旧
-    算整篇新增），绝不因此让整个改动列表失败。
+    读取列表和临时配对之间工作区可能变化，只接受本次列表里未暂存的删除和未跟踪的新路径。
+    配对失败时保留原始删除与新增条目。
 
     Args:
         repository_root (Path): 仓库根绝对路径。
@@ -1683,9 +1677,9 @@ def _scratch_index_environment(
     ``git add -N`` 本身是一条写操作，因此这里**绝不指向真实索引**：索引文件落在系统临时目录
     下的一个新目录里（落进仓库会自己多出一个未跟踪文件），退出时整个目录删掉。
 
-    临时索引以 ``HEAD`` 为底，所以它给出的是「HEAD ↔ 工作区」的视图。这个视图**不能**当成
-    改动列表用（已暂存的改动在那里会以未暂存的形态出现）；它只用来回答「哪条未跟踪路径是
-    某处删除的重命名目的地」，调用方还得拿真实分区去交叉核对。
+    复制当前工作树的索引，保留文件元数据缓存与暂存边界。从 HEAD 重建会丢掉这些缓存，
+    使 Git 对未改动的大文件也重新执行 clean 过滤器（如 Git LFS）。每次请求单独复制，
+    不跨请求复用，外部暂存或撤销后不会继续读旧快照。
 
     Args:
         repository_root (Path): 仓库根绝对路径。
@@ -1695,7 +1689,7 @@ def _scratch_index_environment(
         dict[str, str]: 传给 :func:`_run_git` 的环境变量覆盖。
 
     Raises:
-        WorkspaceCommandError: ``git read-tree`` 或 ``git add -N`` 失败。
+        WorkspaceCommandError: ``git rev-parse`` 或 ``git add -N`` 失败。
     """
     scratch_index_directory = Path(tempfile.mkdtemp(prefix=_SCRATCH_INDEX_DIRECTORY_PREFIX))
     # 目录里只放一个由 git 自己创建的索引文件（含它的 .lock），退出时整目录删除即可，
@@ -1703,7 +1697,14 @@ def _scratch_index_environment(
     scratch_index_path = scratch_index_directory / "index"
     environment_overrides = {_SCRATCH_INDEX_ENVIRONMENT_KEY: str(scratch_index_path)}
     try:
-        _run_git(repository_root, "read-tree", "HEAD", environment_overrides=environment_overrides)
+        # 由 Git 解析关联工作树、子目录和自定义索引路径。复制文件，绝不硬链接真实索引。
+        index_path = _run_git(repository_root, "rev-parse", "--git-path", "index").removesuffix(
+            "\n"
+        )
+        try:
+            shutil.copyfile(repository_root / index_path, scratch_index_path)
+        except OSError as error:
+            raise WorkspaceCommandError("无法复制工作树索引") from error
         if intent_to_add_paths:
             _run_git(
                 repository_root,

@@ -2249,6 +2249,8 @@
     const diffRequest = Symbol();
     viewState.activeDiffRequest = diffRequest;
     elements.fullDiffButton.disabled = true;
+    // 请求返回前就切换标题与正文，避免新选中的文件仍显示上一份改动。
+    renderNotice(buildNotice({ title: "正在读取改动…", paragraphs: [] }), repositoryPath);
     const isCurrentDiffRequest = () =>
       viewState.activeDiffRequest === diffRequest &&
       viewState.view === DIFF_VIEW &&
