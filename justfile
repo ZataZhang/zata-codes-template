@@ -863,14 +863,14 @@ copy name force='':
     # tests/guards/test_prd_skill_checker.py 依赖模板专属的 skills/prd/scripts，
     # 与 sync_template.sh 的跳过名单保持一致，不复制到派生项目。
     #
-    # 模板仓库专属，不随模板分发：.iar.toml 是模板自身的 KedaCode（kc）工具
+    # 模板仓库专属，不随模板分发：.kedacode.toml 是模板自身的 KedaCode（kc）工具
     # 配置（含仓库身份 id / remote / verification_commands），派生项目应自建；
-    # .kedacode.toml 是该工具改名后的配置文件名，两种命名都留在排除名单，
+    # 旧版配置文件名也需排除，两种命名都留在排除名单，
     # 工具与本地文件改名前后都不会漏排。zata_code_template.zip 是含加密
     # .env.local 备份的历史产物，不应分发。
     #
     # 模板维护者的本机状态同样不分发：.kedacode/ 是 KedaCode（kc）runner 的
-    # 会话记忆与 worktree 配置根（.kedacode.toml 显式指向这里）；.iar/ 与
+    # 会话记忆目录，.kc-worktrees/ 是任务工作树根目录；.iar/ 与
     # .iar-worktrees/ 是改名前的旧目录残留，一并排除防止历史仓库漏网；
     # .workbuddy-ai/ 是 AI 工具的记忆笔记。它们都在 .gitignore 里，但
     # rsync 不读 .gitignore，
@@ -927,6 +927,7 @@ copy name force='':
         --exclude='/.kedacode.toml' \
         --exclude='/.iar/' \
         --exclude='/.kedacode/' \
+        --exclude='/.kc-worktrees/' \
         --exclude='/.iar-worktrees/' \
         --exclude='/.workbuddy-ai/' \
         --exclude='/.agent-runner/' \

@@ -66,30 +66,30 @@ sandbox-workspace/
 # Realistic Validation evidence packages — local PRD flow (`just ai implement`).
 # Commit only the text reports (*.md: verification-plan / evidence-report /
 # verifier-report); keep raw artifacts (screenshots, recordings, captured
-# output, large logs) local-only. Same principle as the iar runner's
-# .iar/evidence/: raw evidence never enters code history (binary bloat + secret
+# output, large logs) local-only. Same principle as the KedaCode runner's
+# .kedacode/evidence/: raw evidence never enters code history (binary bloat + secret
 # leakage in permanent git history). The verifier and check_prd_evidence.sh
 # still run against the local files at implement time.
 tasks/evidence/**
 !tasks/evidence/**/
 !tasks/evidence/**/*.md
 
-# >>> iar (managed by `iar init`) >>>
-# Realistic Validation evidence (worktree-local)
+# >>> KedaCode (managed by `kc init`) >>>
+# Legacy evidence (local only)
 .iar/
 
 # Agent runner state (worktree-local)
 .agent-runner/
 
-# IAR-managed git worktrees (host-local)
-.iar-worktrees/
+# KedaCode-managed git worktrees (host-local)
+.kc-worktrees/
 
 # KedaCode runner state (repo-local memory/skills/state after the rename)
 .kedacode/
 
 # KedaCode TOML write lock (zero-byte, next to .kedacode.toml)
 *.toml.lock
-# <<< iar <<<
+# <<< KedaCode <<<
 
 # Agent tooling state (local)
 .workbuddy-ai/

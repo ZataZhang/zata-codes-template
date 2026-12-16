@@ -61,7 +61,7 @@ code{background:#e2e8f0;padding:1px 5px;border-radius:4px;font-size:12.5px}
 .tag{display:inline-block;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:6px}
 </style>
 </head>
-<body data-review-key="iar-review-&lt;issue-slug&gt;" data-markdown-title="人工审查结果 · &lt;主题&gt;（Issue #&lt;N&gt;）">
+<body data-review-key="kc-review-&lt;issue-slug&gt;" data-markdown-title="人工审查结果 · &lt;主题&gt;（Issue #&lt;N&gt;）">
 <header>
   <h1>人工审查清单 · &lt;主题&gt;<span class="tag">Issue #&lt;N&gt;</span><span class="tag">PRD &lt;prd-stem&gt;</span></h1>
   <p>共 &lt;N&gt; 项决定。答案保存在本机浏览器（localStorage），最后一步生成可复制的 Markdown 回复给 agent。静态底稿：同目录 <code>human-review-checklist.md</code>。</p>
@@ -75,7 +75,7 @@ code{background:#e2e8f0;padding:1px 5px;border-radius:4px;font-size:12.5px}
     <p class="lead">术语：<b>&lt;术语&gt;</b> = &lt;一句话白话解释&gt;。</p>
     <div class="decide"><b>你在决定什么：</b>&lt;这个决定的内容&gt;。<b>如果判错：</b>&lt;判错的后果&gt;。</div>
     <blockquote>&lt;逐字引用 PRD 原文&gt;（PRD §&lt;x&gt;，&lt;日期&gt;）</blockquote>
-    <figure><img src="../../../.iar/evidence/&lt;截图&gt;.png" alt="&lt;图注&gt;"><figcaption>&lt;图注&gt;（local-only 采集物）。</figcaption></figure>
+    <figure><img src="../../../.kedacode/evidence/&lt;截图&gt;.png" alt="&lt;图注&gt;"><figcaption>&lt;图注&gt;（local-only 采集物）。</figcaption></figure>
     <p>证据文件：<code>tasks/evidence/&lt;prd-stem&gt;/&lt;文件&gt;</code>、离线复跑命令 <code>&lt;命令&gt;</code>。</p>
     <div class="opts">
       <label class="opt"><input type="radio" name="q1" value="0"><span>同意：&lt;选项 0&gt;</span></label>
@@ -111,7 +111,7 @@ code{background:#e2e8f0;padding:1px 5px;border-radius:4px;font-size:12.5px}
 </main>
 <script>
 /* 固定脚本：只读 DOM，不解析任何内嵌数据。改内容不需要动这里。 */
-const STORAGE_KEY = document.body.dataset.reviewKey || 'iar-review';
+const STORAGE_KEY = document.body.dataset.reviewKey || 'kc-review';
 const cards = Array.from(document.querySelectorAll('.card'));
 const RESULT_INDEX = cards.length - 1;
 const progress = document.getElementById('progress');

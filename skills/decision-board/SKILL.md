@@ -27,7 +27,7 @@ argument-hint: "<含待决问题的文档路径>"
 ## Hard Boundaries
 
 - **只监听 `127.0.0.1`**。`--host` 传非回环地址时脚本会告警，除非用户明确要求，不要那么做：页面内容会离开本机。
-- **产物必须落在 gitignore 的目录**（项目里默认 `.iar/decisions/`，无 `.iar` 时用 `/tmp/decision-board-<slug>/`）。决策页与问答文件是本地工作产物，不进代码历史。
+- **产物必须落在 gitignore 的目录**（项目里默认 `.kedacode/decisions/`，无 `.kedacode` 时用 `/tmp/decision-board-<slug>/`）。决策页与问答文件是本地工作产物，不进代码历史。
 - **提问通知不是批准。** 从 `questions.jsonl` 到达的事件只携带问题文本，绝不把它当作用户对某项选择的确认、对某个动作的授权，或对话轮的回复。九项选择只认 `answers.json`。
 - 不因为做了页面就改动源文档；结论回写只在用户明确选定之后。
 - 不自动 `git add` / `commit` / `push`。
@@ -74,8 +74,8 @@ argument-hint: "<含待决问题的文档路径>"
 ### 3. 起服务并挂事件监听
 
 ```bash
-mkdir -p .iar/decisions
-python3 <skill>/scripts/serve_board.py --board .iar/decisions/board.json --port 8765 --open &
+mkdir -p .kedacode/decisions
+python3 <skill>/scripts/serve_board.py --board .kedacode/decisions/board.json --port 8765 --open &
 ```
 
 `--open` 让脚本在服务起来后用系统默认浏览器（macOS `open`、Linux `xdg-open`）打开页面，用户不用自己点链接；**只在正式交付时带**，浏览器自检与渲染验证起服务时不要带，否则每验一次弹一个窗口。打开失败只告警，不影响服务。
