@@ -205,8 +205,11 @@ PR 上反复跑全量会把每次小改动的反馈拉到分钟级，打断心�
   `tests/` 下的非全局 Python 文件可走轻量档。justfile、依赖锁、脚本、迁移、workflow 等
   无法映射或影响全局的改动仍走全量档。CI 保留删除记录，本地选测只选现存文件。
 - 根目录 `mkdocs.yml` 仅修改已有的顶层 `nav` 列表时，可单独或与上述轻量改动一起走轻量档。
-  两档都运行 `uv run mkdocs build --strict`。插件、主题、扩展等配置变化，新增或删除配置文件，
+  各档都运行 `uv run mkdocs build --strict`。插件、主题、扩展等配置变化，新增或删除配置文件，
   以及无法可靠比较的情况（基线缺失、YAML 解析失败、别名、重复导航键）均回退全量档。
+- 纯前端 PR 走 `frontend` 专项档。公开站的 app、components、hooks、i18n、lib 和管理端 src 下的
+  TS、TSX、CSS，两端的中英文词典，以及免登录 Playwright 用例（不含独立 OIDC 项目）可与文档和纯导航改动一起提交。
+  沿用两个数据库的 Python 核心档、两端构建和免登录浏览器测试。混入后端、锁文件、构建配置或其他未覆盖路径就回退全量。
 - 轻量档复用本地核心档的 `--core-tier` 选择，但把 `JUST_MAPPED_BUDGET_SECONDS` 放开，映射到的
   测试全部跑。成本棘轮只对全量档的 junit 生效，轻量档跳过。
 - push 到 main 一律跑全量档。main 失败时 `report-main-failure` job 开一个「main CI 失败」Issue
@@ -247,6 +250,7 @@ PR 上反复跑全量会把每次小改动的反馈拉到分钟级，打断心�
 
 | 项目自有项 | 作用 |
 |---|---|
+| CI 判断档位时的 `TEST_TIERS_FRONTEND_PATTERNS` | 每行一个 Python 正则，匹配完整仓库相对路径。先为 `frontend` 接入实际检查，再声明覆盖路径。未设置时仍只输出原有两档，无效正则回退全量 |
 | 根 `justfile` 的 `export JUST_LOCAL_TEST_FLAGS := "... --core-tier -n4"` | 把核心档接到 `just test`，移除旧版同名命令以使用共享实现 |
 | `tests/conftest.py` 的 `--core-tier` 选项、`pytest_ignore_collect`、终端汇总与守卫 | 按模板 conftest 对照合并 |
 | `pytest.ini` 的 `core` marker | 注册「钉住」标记 |
