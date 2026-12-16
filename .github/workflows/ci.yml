@@ -190,6 +190,12 @@ jobs:
         id: test_tier
         env:
           TEST_TIERS_BASE_REF: HEAD^1
+          # 每行匹配完整仓库路径，仅声明下方构建和浏览器测试实际覆盖的范围。
+          TEST_TIERS_FRONTEND_PATTERNS: |
+            frontend-public/(?:app|components|hooks|i18n|lib)/.+\.(?:tsx?|css)
+            frontend-admin/src/.+\.(?:tsx?|css)
+            (?:frontend-public/messages|frontend-admin/src/locales)/(?:en|zh)\.json
+            tests/playwright-e2e/tests/.+(?<!\.oidc)\.no-auth\.spec\.ts
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "非 PR 事件，跑全量档"
@@ -199,7 +205,8 @@ jobs:
           uv run python scripts/shared/testing/test_tiers.py ci-tier >> "$GITHUB_OUTPUT"
 
       - name: Run PR light test suite
-        if: steps.test_tier.outputs.tier == 'light'
+        # 前端专项沿用两个数据库的核心档，构建和免登录浏览器测试由并行任务执行。
+        if: steps.test_tier.outputs.tier == 'light' || steps.test_tier.outputs.tier == 'frontend'
         env:
           DATABASE_URL: ${{ matrix.database_url }}
           TEST_TIERS_BASE_REF: HEAD^1
@@ -210,7 +217,7 @@ jobs:
           --core-tier
 
       - name: Run local test suite
-        if: steps.test_tier.outputs.tier == 'full'
+        if: steps.test_tier.outputs.tier != 'light' && steps.test_tier.outputs.tier != 'frontend'
         # Matches the default addopts filters in pyproject.toml.
         env:
           # 显式指向当前 matrix job 的真实数据库服务。
@@ -385,7 +392,7 @@ jobs:
 
       - name: Wait for frontend dev server
         run: |
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl -sf http://127.0.0.1:3000/login >/dev/null 2>&1; then
               echo "Frontend dev server is ready"
               exit 0
@@ -408,7 +415,7 @@ jobs:
 
       - name: Wait for frontend-admin dev server
         run: |
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl -sf http://127.0.0.1:5173/ >/dev/null 2>&1; then
               echo "Frontend admin dev server is ready"
               exit 0
