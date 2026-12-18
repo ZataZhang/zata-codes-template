@@ -43,13 +43,13 @@ playwright-e2e/
 
 ## 模板同步边界
 
-这个包本身被设计为**上游模板维护的共享层**：
+这个包由共享基础设施和项目自己的运行配置组成：
 
-- **共享（`just sync-template` 会同步）**：`fixtures/`、`page-objects/`、`scripts/`、`support/`、`playwright.config.ts`、`package.json`、`pnpm-lock.yaml`、`tsconfig.json`、`.env.e2e.example`、`.eslintrc.cjs`、`.gitignore`、本 `README.md`、`demo/`。
-- **项目私有（不会被同步覆盖）**：`tests/` 目录下的 spec/setup 文件。在父仓库 `config.toml` 的 `project_skip_paths` 中已排除 `tests/playwright-e2e/tests/`。
+- **共享（just sync-template 会同步）**：`fixtures/`、`page-objects/`、`scripts/`、`support/`、`package.json`、`pnpm-lock.yaml`、`tsconfig.json`、`.env.e2e.example`、`.eslintrc.cjs`、`.gitignore`、本 `README.md`、`demo/`。
+- **项目私有（不会被同步覆盖）**：`playwright.config.ts`、`tests/` 目录下的 spec/setup 文件。根配置中的 project 列表和 spec matcher 与项目 CI、运行时流程绑定；测试目录内的专用配置同样由项目维护。模板提供的根配置只是新项目的初始版本。spec/setup 文件在父仓库 `config.toml` 的 `project_skip_paths` 中已排除 `tests/playwright-e2e/tests/`。
 - **运行时产物（永远不会出现在同步列表）**：`.auth/`、`node_modules/`、`playwright-report/`、`test-results/`、`.env.e2e.local`。
 
-新增业务测试时，只在 `tests/` 下新增/修改文件，不要改动上层共享基础设施，除非要向上游模板反馈改进。
+新增业务测试时，在 `tests/` 下新增/修改文件，并按项目 CI 更新 `playwright.config.ts` 中的 project 和 matcher。其余共享基础设施除非要向上游模板反馈改进，不要直接修改。
 
 对象存储真实验证使用本包的 Playwright 依赖；其专用 API、页面、oracle 和配置统一位于 `tasks/evidence/P1-FEAT-20261107-093048-reusable-file-storage-delivery/scripts/`，由 evidence 包提供，不进入代码提交或常规 E2E 集合。取得 evidence 包并确认本机 MinIO（zata-ops `test-minio`）可用后，通过根目录 `just test-object-storage-e2e` 逐项运行；测试对象按本轮随机前缀清理。
 

@@ -468,11 +468,15 @@ def test_sync_template_default_mode_includes_e2e_infrastructure(
 
     template_files = {
         "tests/playwright-e2e/fixtures/base.ts": "// template fixture\n",
+        "tests/playwright-e2e/playwright.config.ts": "// template config\n",
+        "tests/playwright-e2e/tests/smoke/custom.playwright.config.ts": "// template\n",
         "tests/playwright-e2e/support/env.ts": "// template env\n",
         "tests/playwright-e2e/tests/smoke/home.spec.ts": "// template spec\n",
     }
     project_files = {
         "tests/playwright-e2e/fixtures/base.ts": "// project fixture\n",
+        "tests/playwright-e2e/playwright.config.ts": "// project config\n",
+        "tests/playwright-e2e/tests/smoke/custom.playwright.config.ts": "// project suite config\n",
         "tests/playwright-e2e/support/env.ts": "// project env\n",
         "tests/playwright-e2e/tests/smoke/home.spec.ts": "// project spec\n",
     }
@@ -485,6 +489,7 @@ def test_sync_template_default_mode_includes_e2e_infrastructure(
     assert completed_process.returncode == 0, completed_process.stderr
     assert "Found 1 changed + 0 new entry/entries." in completed_process.stdout
     assert "CHANGED\ttests/playwright-e2e/fixtures/base.ts" in completed_process.stdout
+    assert "playwright.config.ts" not in completed_process.stdout
     assert "tests/playwright-e2e/support/env.ts" not in completed_process.stdout
     assert "tests/playwright-e2e/tests/smoke/home.spec.ts" not in completed_process.stdout
 
@@ -499,6 +504,8 @@ def test_sync_template_all_mode_includes_e2e_infrastructure_but_skips_specs(
 
     template_files = {
         "tests/playwright-e2e/fixtures/base.ts": "// template fixture\n",
+        "tests/playwright-e2e/playwright.config.ts": "// template config\n",
+        "tests/playwright-e2e/tests/smoke/custom.playwright.config.ts": "// template\n",
         "tests/playwright-e2e/support/env.ts": "// template env\n",
         "tests/playwright-e2e/tests/smoke/home.spec.ts": "// template spec\n",
         "tests/backend/test_auth.py": "# template backend test\n",
@@ -508,6 +515,8 @@ def test_sync_template_all_mode_includes_e2e_infrastructure_but_skips_specs(
             "[template_sync]\n" 'project_skip_paths = ["tests/"]\n' "project_include_paths = []\n"
         ),
         "tests/playwright-e2e/fixtures/base.ts": "// project fixture\n",
+        "tests/playwright-e2e/playwright.config.ts": "// project config\n",
+        "tests/playwright-e2e/tests/smoke/custom.playwright.config.ts": "// project suite config\n",
         "tests/playwright-e2e/support/env.ts": "// project env\n",
         "tests/playwright-e2e/tests/smoke/home.spec.ts": "// project spec\n",
         "tests/backend/test_auth.py": "# project backend test\n",
@@ -525,6 +534,7 @@ def test_sync_template_all_mode_includes_e2e_infrastructure_but_skips_specs(
     assert completed_process.returncode == 0, completed_process.stderr
     assert "Found 1 changed + 0 new entry/entries." in completed_process.stdout
     assert "CHANGED\ttests/playwright-e2e/fixtures/base.ts" in completed_process.stdout
+    assert "playwright.config.ts" not in completed_process.stdout
     assert "tests/playwright-e2e/support/env.ts" not in completed_process.stdout
     assert "tests/playwright-e2e/tests/smoke/home.spec.ts" not in completed_process.stdout
     assert "tests/backend/test_auth.py" not in completed_process.stdout
