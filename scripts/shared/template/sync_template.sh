@@ -409,6 +409,10 @@ _is_upstream_owned() {
         tests/playwright-e2e/scripts/stack-control.mjs) return 1 ;;
         tests/playwright-e2e/.env.e2e.example) return 1 ;;
         tests/playwright-e2e/README.md) return 1 ;;
+        # Playwright project lists and matchers follow each downstream app's own
+        # workflows. The template copy is an initial scaffold, not an authority
+        # for an existing project's root or per-suite config.
+        tests/playwright-e2e/playwright.config.ts) return 1 ;;
         # Shared justfile recipes (the project-private justfile imports this)
         justfile.shared) return 0 ;;
         # PR 交付命令依赖这两份互相链接的共享指南；其他项目文档仍归项目所有。
@@ -460,7 +464,6 @@ _is_upstream_owned() {
         # 项目定制。
         tests/playwright-e2e/fixtures/*) return 0 ;;
         tests/playwright-e2e/scripts/*) return 0 ;;
-        tests/playwright-e2e/*.config.ts) return 0 ;;
         tests/playwright-e2e/package.json) return 0 ;;
         tests/playwright-e2e/pnpm-lock.yaml) return 0 ;;
         tests/playwright-e2e/tsconfig.json) return 0 ;;
