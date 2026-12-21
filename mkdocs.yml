@@ -55,6 +55,8 @@ nav:
           - 重试与故障恢复: ai-standards/checks/reliability/recovery.md
           - Alembic 数据库迁移: ai-standards/checks/database/alembic.md
           - 重构与行为保留: ai-standards/checks/engineering/refactoring.md
+          - 配置读写范围: ai-standards/checks/engineering/configuration-scope.md
+          - 禁止硬编码意图与业务分支: ai-standards/checks/engineering/intent-hardcoding.md
           - 运行环境能力差异: ai-standards/checks/engineering/runtime.md
           - 跨层传输限制: ai-standards/checks/reliability/transport.md
           - 增量测试与专项覆盖: ai-standards/checks/engineering/test-selection.md
