@@ -148,6 +148,8 @@ AST 依赖图规则：
    `.venv`、`node_modules`、`__pycache__`、`playwright-e2e`；为每个文件建立规范模块名索引。
 2. 用 `ast` 提取 `Import` 与 `ImportFrom`：`level > 0` 按所在包解析相对导入，记录包 `__init__.py`
    与 `from pkg import submod` 的子模块目标，建立 `目标模块 -> 导入方文件` 反向邻接表。
+   对于 `src/pkg/leaf.py`，`pkg.leaf` 和 `src.pkg.leaf` 在删除前后都指向同一模块。
+   仅为测试目录内唯一且不与标准库或顶层包冲突的模块建立裸名别名，避免把 `import types` 关联到业务包中的 `types.py`。
 3. 从变更模块名做带 `visited` 集合的 BFS 传递闭包，收集所有可达且现存于磁盘的 `tests/**/test_*.py`。
    删除的模块不在磁盘上时仍按其历史模块名匹配现有 import 引用，命中仍引用它的测试。
 4. 语法错误的文件不静默吞掉：变更文件语法错误判未知影响；非变更文件在 stderr 打诊断并跳过其边。

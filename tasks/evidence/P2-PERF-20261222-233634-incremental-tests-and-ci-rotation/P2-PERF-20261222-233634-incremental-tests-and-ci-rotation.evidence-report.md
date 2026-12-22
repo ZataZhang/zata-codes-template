@@ -4,7 +4,7 @@
 
 | 审阅项 | 入口 / 文件（仓库相对路径） | 快速核对什么 | 打开命令（在仓库根执行） |
 |---|---|---|---|
-| 主演示录屏（先看这段） | `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/demo-incremental-tests.mp4` | 5 屏顺序展示：底层改动 AST 命中直接+2跳+3跳间接测试；文档/前端明确跳过；失败断言与未知配置阻断；Nightly head_sha 去重（字幕标 mock，未验证）；PR/main 增量与全量计划对照（字幕标 mock，未验证真实远程运行） | `open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/demo-incremental-tests.mp4"` |
+| 主演示录屏（先看这段） | `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/demo-incremental-tests.mp4` | 5 屏顺序展示：底层改动 AST 命中直接+2跳+3跳间接测试；文档/前端明确跳过；失败断言与未知配置阻断；Nightly head_sha 去重（字幕标 mock，未验证）；[历史 PR #151 两库全量与成本结果](https://github.com/ZataZhang/zata-codes-template/actions/runs/51115862159)（修复前提交） | `open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/demo-incremental-tests.mp4"` |
 | rv-1 本地纯增量证据 | `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-1-local.md`（`just prd review P2-PERF-20261222-233634-incremental-tests-and-ci-rotation.md` 同源） | 绿路径 `just test` 与 `just test-changed` 各只执行 3 个消费者测试文件（无 `test_legacy_core_guard.py` 陪跑）；失败探针退出 1；文档/前端跳过输出与标记行 | `open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-1-local.md"` |
 | rv-2 本地计划与 Nightly 判定证据（远程部分验证阻塞） | `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md` | 第 1 节负控（旧 `Choose test tier` push 得 `tier=full`）；第 2 节本地 `ci-plan` 与 `nightly-check` HTTP 实测；第 3 节合并后真实 Actions 补验命令 | `open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md"` |
 | rv-3 全局未知回退证据（verifier 向，异常才呈递） | `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-3-unknown-fallback.md` | 本地两入口退出码均为 2、提示 `just test all`、标记不被改写；远程 `ci-plan` 输出 `mode=full` 且预算步骤带 `--enforce-seconds` | `open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-3-unknown-fallback.md"` |
@@ -16,7 +16,7 @@
 已交叉核对执行器自检：
 
 - 三条 `evidence.json` 命令均按与交付门禁相同的判据复跑核对（见 `kc evidence check` 输出摘要），且每条负控 `--negative-only` 均独立运行确认退出码 1 与预期 `AssertionError`。
-- PRD 的 `Human-Confirmed` 项保持未勾选；`⏸️ 验证阻塞` 仅对应 rv-2 真实 GitHub Actions 远程事件未在本阶段执行，未勾选的执行侧条目与 Final Reconciliation 的 blocker/follow-up 保持一致。
+- PRD 的 `Human-Confirmed` 项保持未勾选；`⏸️ 验证阻塞` 仅对应 rv-2 可映射 PR、main 增量和真实 Nightly 事件尚未验证，未勾选的执行侧条目与 Final Reconciliation 的 blocker/follow-up 保持一致。
 
 ## 1. 实现与交付范围核对
 
@@ -29,7 +29,11 @@
 | item_number | 证据文件 | 复现命令（退出 0 为绿） | 负控命令（预期退出 1） |
 |---|---|---|---|
 | 1 | `rv-1-local.md` | `uv run --no-sync python tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/scripts/rv1_local.py` | `uv run --no-sync python tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/scripts/rv1_local.py --negative-only` |
-| 2 | `rv-2-ci.md` | `uv run --no-sync python tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/scripts/rv2_ci_local.py`（输出含 `REMOTE_ACTIONS_EVENTS_NOT_RUN`） | `uv run --no-sync python tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/scripts/rv2_ci_local.py --negative-only` |
+| 2 | `rv-2-ci.md` | `uv run --no-sync python tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/scripts/rv2_ci_local.py`（输出含 `REMOTE_NIGHTLY_SCHEDULE_AND_MAIN_INCREMENTAL_NOT_VERIFIED`） | `uv run --no-sync python tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/scripts/rv2_ci_local.py --negative-only` |
 | 3 | `rv-3-unknown-fallback.md` | `uv run --no-sync python tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/scripts/rv3_unknown.py` | `uv run --no-sync python tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/scripts/rv3_unknown.py --negative-only` |
 
 各文件只包含对应 item 的运行输出；脚本与中间帧均位于 `scripts/` 子目录或 `.gitignore` 排除范围内，原始中间 `.png` 不提交进代码历史。代码树指纹：详见各 `rv-*.md` 顶部记录的核心交付文件 SHA-256（最终提交后可由 `git rev-parse HEAD^{tree}` 复核）。
+
+## 独立验证 RED 后的修复复测
+
+带 src 前缀的失败用例已在真实入口执行并退出 1，标准库 types 使用方未被选入业务模块测试。删除模块的新增守卫先失败再通过。36 项守卫通过，证据命令 3/3 通过。独立复验由 runner 执行。

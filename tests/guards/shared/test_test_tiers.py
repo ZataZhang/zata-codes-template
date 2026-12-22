@@ -124,6 +124,81 @@ def test_relative_imports_resolve_package_levels_and_init(ast_repo: Path) -> Non
     assert "tests/unrelated/test_unrelated_topic.py" not in selection.test_paths
 
 
+def test_src_prefixed_and_package_import_styles_resolve_to_canonical_module(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`src.` 前缀绝对导入与包 from 导入均归一到规范模块建边。"""
+    root = tmp_path.resolve()
+    _write_files(
+        root,
+        {
+            "src/v150/leaf.py": "VALUE = 1\n",
+            "tests/test_v150_positive.py": (
+                "from v150.leaf import VALUE\n\ndef test_positive():\n    assert VALUE > 0\n"
+            ),
+            "tests/test_v150_exact.py": (
+                "from src.v150.leaf import VALUE\n\ndef test_exact():\n    assert VALUE == 1\n"
+            ),
+            "tests/test_v150_import_stmt.py": (
+                "import src.v150.leaf\n\ndef test_imp():\n    assert src.v150.leaf.VALUE == 1\n"
+            ),
+            "tests/test_v150_pkg_from.py": (
+                "from src.v150 import leaf\n\ndef test_from():\n    assert leaf.VALUE == 1\n"
+            ),
+            "tests/test_v150_unrelated.py": "def test_u():\n    pass\n",
+        },
+    )
+    _init_git_repo(root)
+
+    selection = tiers.classify_change_paths(["src/v150/leaf.py"], repo_root=root)
+    expected = {
+        "tests/test_v150_positive.py",
+        "tests/test_v150_exact.py",
+        "tests/test_v150_import_stmt.py",
+        "tests/test_v150_pkg_from.py",
+    }
+    assert selection.mode == tiers.MODE_INCREMENTAL
+    assert set(selection.test_paths) == expected
+
+    # PR 与多提交推送的计划应保留所有导入形式。
+    (root / "src/v150/leaf.py").write_text("VALUE = 2\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "--quiet", "-m", "change leaf"], cwd=root, check=True)
+    before_sha = tiers._run_git(root, "rev-parse", "HEAD^1").strip()
+
+    for event_name, base_ref in (("pull_request", "HEAD^1"), ("push", before_sha)):
+        monkeypatch.setenv("CI_EVENT_NAME", event_name)
+        monkeypatch.setenv(tiers.BASE_REF_ENV_VAR, base_ref)
+        ci_plan = tiers.build_ci_plan(root)
+        assert ci_plan.mode == tiers.MODE_INCREMENTAL
+        assert set(ci_plan.test_paths) == expected
+
+
+def test_stdlib_named_src_module_never_hijacks_stdlib_import_edges(tmp_path: Path) -> None:
+    """`types.py` 等业务模块不抢占 `import types` / `from types import ...` 标准库调用边。"""
+    root = tmp_path.resolve()
+    _write_files(
+        root,
+        {
+            "src/demo/types.py": "VALUE = 'custom'\n",
+            "src/demo/user.py": "from demo.types import VALUE\n\ndef f():\n    return VALUE\n",
+            "tests/test_custom_types_user.py": (
+                "from demo.user import f\n\ndef test_f():\n    assert f() == 'custom'\n"
+            ),
+            "tests/test_stdlib_types_from.py": (
+                "from types import ModuleType\n\ndef test_t():\n    assert ModuleType is not None\n"
+            ),
+            "tests/test_stdlib_types_import.py": (
+                "import types\n\ndef test_t2():\n    assert types.ModuleType is not None\n"
+            ),
+        },
+    )
+
+    selection = tiers.classify_change_paths(["src/demo/types.py"], repo_root=root)
+    assert selection.mode == tiers.MODE_INCREMENTAL
+    assert selection.test_paths == ("tests/test_custom_types_user.py",)
+
+
 def test_circular_import_terminates_and_collects_reachable_tests(tmp_path: Path) -> None:
     """两个模块循环 import 时 BFS 不死循环，仍选出两端可达的测试。"""
     root = tmp_path.resolve()
@@ -148,10 +223,12 @@ def test_circular_import_terminates_and_collects_reachable_tests(tmp_path: Path)
 
 def test_deleted_module_path_still_matches_existing_importers(ast_repo: Path) -> None:
     """已删除源码文件不在磁盘上时，仍按历史模块名命中引用它的测试。"""
+    _write_files(ast_repo, {"tests/test_removed.py": "import src.pkgcore.base_unit\n"})
     (ast_repo / "src/pkgcore/base_unit.py").unlink()
 
     selection = tiers.classify_change_paths(["src/pkgcore/base_unit.py"], repo_root=ast_repo)
 
+    assert "tests/test_removed.py" in selection.test_paths
     assert selection.mode == tiers.MODE_INCREMENTAL
     assert "tests/flow/test_top_indirect.py" in selection.test_paths
     assert "tests/unrelated/test_unrelated_topic.py" not in selection.test_paths

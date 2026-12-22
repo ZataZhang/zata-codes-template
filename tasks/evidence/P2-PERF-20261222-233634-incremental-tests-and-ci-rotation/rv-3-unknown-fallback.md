@@ -2,8 +2,8 @@
 
 > 验证层级：integration 真实入口（真实 Git 差异 + 真实 `just test` / `just test-changed` shell 入口 + 真实进程与 pytest 隔离执行 + `ci-plan` CLI 子进程 + YAML 契约解析）。场景内仅样例业务模块/测试为夹具，`uv run` 由临时 PATH 转发到当前工作树真实 Python/pytest/pre-commit。
 
-- 采集时分支 HEAD：`cfaed7299537aec47de1df976146061e0874327b`
-- `test_tiers.py` SHA-256：`99c63fedb2fdcb48cb168826872765838fbd7cb928db01cb0d1cb424a197ef13`
+- 采集时分支 HEAD：`28cd102183e1d0714be98afd568686697a2147b7`
+- `test_tiers.py` SHA-256：`d45cef406997de202cbf2205029818d00b86905b11ed97375caa88208889aa3e`
 - 本地入口验证结论：**通过**（tests/conftest.py、pytest.ini、混合全局改动均退出码 2，打印 `just test all`，未执行任何 pytest 用例，不回退核心名单，已有标记字节不变、无标记时不新建标记，新进程 `check_test_flag.sh` 拒绝旧标记）。
 
 ## 1. Negative Control（先变红）
@@ -17,14 +17,14 @@ legacy unknown-impact behavior mismatch: just test exit_code=0 (expected 2); jus
 --- just test output ---
 🔍 变更相关测试：1 个路径
 .                                                                        [100%]
-1 passed in 0.00s
+1 passed in 0.01s
   · 变更命中全局影响面（conftest / pytest.ini / shared / 依赖锁），本地档需配全量复核
 影响面无法收窄：已给出核心档 + 可映射到的测试（1 个），收尾请跑 `just test all`。
 
 --- just test-changed output ---
 🔍 变更相关测试：1 个路径
 .                                                                        [100%]
-1 passed in 0.00s
+1 passed in 0.01s
   · 变更命中全局影响面（conftest / pytest.ini / shared / 依赖锁），本地档需配全量复核
 影响面无法收窄：已给出核心档 + 可映射到的测试（1 个），收尾请跑 `just test all`。
 ```

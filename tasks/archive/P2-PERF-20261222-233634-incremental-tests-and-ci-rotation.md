@@ -309,7 +309,7 @@ PR 和 `main` 常规推送快速反馈增量结果；每日 Nightly 在有新合
 | 结果 | 审阅入口 | 快速核对 |
 |---|---|---|
 | rv-1 本地 AST 增量 | `just prd review P2-PERF-20261222-233634-incremental-tests-and-ci-rotation.md`；证据文件 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-1-local.md` | `just test` 与 `just test-changed` 实际执行集合恰为 alpha（直接）、beta（2 跳）、gamma（3 跳）3 个文件且无 `test_legacy_core_guard.py` 陪跑；失败探针退出码 1；文档/前端输出「无需运行 Python 测试」并跳过 pytest。核对命令：`open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-1-local.md"` |
-| rv-2 远程增量与 Nightly（本地部分已验证，远程双库链接待合并后补验） | `just prd review P2-PERF-20261222-233634-incremental-tests-and-ci-rotation.md`；本地证据 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md`；主演示录屏 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/demo-incremental-tests.mp4`（当前本地阶段，远程 Actions 链接尚未产生，合并后按 Final Reconciliation 补验链接回填） | 本地 `ci-plan` 对 PR/`HEAD^1` 与多提交 push 均 `mode=incremental`；本地 HTTP 桩下 `nightly-check` 同 `head_sha` 输出 `should_run=false`、新 SHA 输出 `true`；真实 GitHub Actions PR/`main`/Nightly 双库运行结果待合并后按 `rv-2-ci.md` 第 3 节核对。打开命令：`open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md"`；录屏打开：`open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/demo-incremental-tests.mp4"` |
+| rv-2 远程增量与 Nightly（本地部分已验证，历史双库全量已核对，增量及定时事件待补验） | `just prd review P2-PERF-20261222-233634-incremental-tests-and-ci-rotation.md`；本地证据 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md`；主演示录屏 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/demo-incremental-tests.mp4`（[PR #151 双库全量回退](https://github.com/ZataZhang/zata-codes-template/actions/runs/51115862159) 使用修复前提交 28cd10218） | 本地 `ci-plan` 对 PR/`HEAD^1` 与多提交 push 均 `mode=incremental`；本地 HTTP 桩下 `nightly-check` 同 `head_sha` 输出 `should_run=false`、新 SHA 输出 `true`；可映射变更的真实 GitHub Actions PR/`main`/Nightly 双库运行结果待合并后按 `rv-2-ci.md` 第 3 节核对。打开命令：`open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md"`；录屏打开：`open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/demo-incremental-tests.mp4"` |
 
 rv-3 的全局配置未知回退、本地提示与远程全量分支由 verifier 复核，异常才呈递。
 
@@ -319,7 +319,7 @@ rv-3 的全局配置未知回退、本地提示与远程全量分支由 verifier
 
 - rv-3（已实测通过）：`rv-3-unknown-fallback.md`（本地两入口退出码 2、提示 `just test all`、标记不变，CI 计划 `mode=full` 与预算棘轮契约；含旧入口核心名单回退负控）。
 - rv-1（已实测通过）：`rv-1-local.md`（真实 `just test` / `just test-changed` 与 `-rA` 实际执行节点、失败探针、文档/前端跳过、标记与 `check_test_flag.sh`；含旧入口回退核心名单且漏消费者测试负控）。
-- rv-2（部分完成，远程事件验证阻塞）：`rv-2-ci.md` 记录本地 `ci-plan` 与 `nightly-check` 对本地 HTTP REST 桩的真实子进程结果、负控（旧 `Choose test tier` push `tier=full`）与远程 Actions 未执行披露；主演示 `demo-incremental-tests.mp4` 与 `<video>` 内嵌见 `<prd-stem>.evidence-report.md`。机器清单 `evidence.json`、可复现脚本 `scripts/`、中间帧与录屏不进入代码提交（`scripts/` 与 `evidence.json` 被 `.gitignore` 排除，随证据分支分发）。独立 verifier 结论由 runner 的独立 verifier 阶段写入，不在本执行器侧预填。
+- rv-2（部分完成，远程事件验证阻塞）：`rv-2-ci.md` 记录本地 `ci-plan` 与 `nightly-check` 对本地 HTTP REST 桩的真实子进程结果、负控（旧 `Choose test tier` push `tier=full`）与历史 PR 全量回退记录与未验证分支说明；主演示 `demo-incremental-tests.mp4` 与 `<video>` 内嵌见 `<prd-stem>.evidence-report.md`。机器清单 `evidence.json`、可复现脚本 `scripts/`、中间帧与录屏不进入代码提交（`scripts/` 与 `evidence.json` 被 `.gitignore` 排除，随证据分支分发）。独立 verifier 结论由 runner 的独立 verifier 阶段写入，不在本执行器侧预填。
 
 ### Human-Confirmed (来自 Part A 风险地图)
 
@@ -383,9 +383,9 @@ rv-3 的全局配置未知回退、本地提示与远程全量分支由 verifier
 - Interpretation: 本地纯增量、文档/纯前端/仅导航免测、未知影响本地提示 `just test all` 与远程当次回退全量、Nightly 按 head_sha 去重的设计解读与最终实现一致；新增透明口径为 `--core-tier` 在 `tests/conftest.py` 仅作不合并 `core_set.txt` 的兼容过滤开关保留，以保证下游自定义 `JUST_LOCAL_TEST_FLAGS` 兼容（见 Change Log 第 1 条）。主 PR 本身体量以外的行为未改；`schedule` 与手动全量按 PRD 目标落地。
 - Public behavior and contracts: `just test` / `just test-changed` 共用 `local-plan` 纯增量；未知影响本地退出码 2、不写提交标记；标记前 3 行兼容 `check-test-flag`，第 4 行 `ast-incremental-v1` 策略版本与第 5 行模式由 `just test` 自校验；CI `ci-plan` 输出 `mode=incremental|skip|full`，增量单批次 pytest 指定文件，全量唯一 `check_test_budget.py --enforce-seconds` 步骤；`nightly-check` 写 `GITHUB_OUTPUT` 的 `should_run`，`nightly-precheck` 控制三个重 job。公开命令变更：`test-core-refresh` 与 `test-tier-report` 退役，`JUST_LOCAL_TEST_TARGET` 不再作为本地目标开关，已写入 testing.md 与 tooling.md。
 - Related PRD status: `tasks/pending/` 无其他未完成 PRD（仅本 PRD）；承接归档 `P2-PERF-20261004-235405` 的分层与预算机制，不重复其固定核心名单路径，无上游排期依赖（§8 仍 `Gate type: none`）。归档动作由 runner 独占执行。
-- Requirements and risks: FR-1 已实现并由守卫测试与 rv-1/rv-3 覆盖；FR-2 本地部分已实现并实测，远程部分逻辑已实现且 `ci-plan` 已实测、但真实 Actions 运行未验证；FR-3 的 workflow 与判定逻辑已实现并经本地 HTTP/CLI 验证，真实 Nightly 调度运行未验证。残余风险为静态 import 图外的动态加载回归与首次 Nightly 在合并前无 GitHub 历史记录（后者保守跑全量），以及 rv-2 远程事件未实测。所有本地证据与录屏已按最终选集/入口脚本重跑收集（核心交付文件组合 SHA-256 见各 `rv-*.md` 头部）。
+- Requirements and risks: FR-1 已实现并由守卫测试与 rv-1/rv-3 覆盖；FR-2 本地部分已实现并实测，远程部分逻辑已实现且 `ci-plan` 已实测、但已观察修复前 PR 全量回退，真实增量运行未验证；FR-3 的 workflow 与判定逻辑已实现并经本地 HTTP/CLI 验证，真实 Nightly 调度运行未验证。残余风险为静态 import 图外的动态加载回归与首次 Nightly 在合并前无 GitHub 历史记录（后者保守跑全量），以及 rv-2 远程事件未实测。本轮已按最终选集和入口重跑本地验证并从终端日志重新生成字幕演示（核心交付文件组合 SHA-256 见各 `rv-*.md` 头部）。
 - Validation blocker: rv-2 要求的真实 GitHub Actions `pull_request`、合入 `main` 后 push 以及 `schedule` / `workflow_dispatch` 双库运行无法由本执行 agent 在本阶段触发——Issue 执行任务规则明确禁止 agent 执行 `git push`、创建 PR 或直接 `git commit`（均由 runner 在验证门禁后统一发布），且 `schedule` 只在默认分支 `main` 合并后触发；按 PRD §7.6 约定采用显式验证阻塞而不伪造远程链接。独立 verifier 与 PR 发布在归档前/后由 runner 流程执行，结果以其正式报告为准。
-- Validation follow-up: 跟踪入口为 Issue `https://github.com/ZataZhang/zata-codes-template/issues/150` 及 runner 发布的关联 Draft PR（PR body 含 `Closes #150`）。补验步骤与命令已写入 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md` 第 3 节：PR checks 核对增量步骤与 summary；合并后用一个仅改业务模块的后续 PR/push 核对 `main` 增量（本 PR 改 `ci.yml` 属未知影响，预期当次回退 `full`）；在 `main` 手动触发 `gh workflow run ci.yml --ref main -f run_full_suite=true` 验证手动全量与棘轮；并用 `gh run list --workflow ci.yml --event schedule --limit 5 --json databaseId,headSha,conclusion,url` 在后续 24 小时窗口内核对 schedule 无新提交跳过、有新提交跑双库全量与成本棘轮，结果回填本 PRD 勾选与横幅状态。
+- Validation follow-up: 跟踪入口为 Issue `https://github.com/ZataZhang/zata-codes-template/issues/150` 及 runner 发布的关联 Draft PR（PR body 含 `Closes #150`）。补验步骤与命令已写入 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md` 第 3 节：在后续仅有可映射改动的 PR checks 核对增量步骤与 summary；合并后用一个仅改业务模块的后续 PR/push 核对 `main` 增量（本 PR 改 `ci.yml` 属未知影响，预期当次回退 `full`）；在 `main` 手动触发 `gh workflow run ci.yml --ref main -f run_full_suite=true` 验证手动全量与棘轮；并用 `gh run list --workflow ci.yml --event schedule --limit 5 --json databaseId,headSha,conclusion,url` 对照连续成功的定时运行，核对 schedule 无新提交跳过、有新提交跑双库全量与成本棘轮，结果回填本 PRD 勾选与横幅状态。
 
 ## Change Log
 
@@ -401,6 +401,14 @@ rv-3 的全局配置未知回退、本地提示与远程全量分支由 verifier
 - Type: evidence
 - Before: §9 全部未勾选、验收横幅为 `⬜ 未开工`，无 Final Reconciliation，§9.1/§9.2 未回填证据位置。
 - After: 勾选已实测并留证的执行侧条目（Architecture、Dependency、Behavior 的 rv-1/rv-3、Documentation、Validation 守卫命令项），保留 Human-Confirmed 两组空框与未完成的 rv-2 / §7.6 全入口 / Delivery Readiness 条目为未勾选；横幅切换为 `⏸️ 验证阻塞` 并在 §13 增加含 Validation blocker 与 Validation follow-up 的 Final Reconciliation；§9.1/§9.2 回填证据文件路径与主演示录屏入口。
-- Reason: 本地 `just test` / `just test-changed` / `ci-plan` / `nightly-check` 真实入口与负控均已完成并生成证据，但执行规则禁止 agent push 或创建 PR，rv-2 要求的真实 GitHub Actions PR/main/Nightly 事件无法在归档前由 agent 触发；PRD §7.6 与 Machine Contract §8 明确规定此时保留执行侧空框走 `⏸️ 验证阻塞` 归档路径，不得代勾未证项或人属项。
+- Reason: 本地 `just test` / `just test-changed` / `ci-plan` / `nightly-check` 真实入口与负控均已完成并生成证据，但执行规则禁止 agent push 或创建 PR，rv-2 要求的可映射变更的真实 GitHub Actions PR/main/Nightly 事件无法在归档前由 agent 触发；PRD §7.6 与 Machine Contract §8 明确规定此时保留执行侧空框走 `⏸️ 验证阻塞` 归档路径，不得代勾未证项或人属项。
 - Impact: 仅更新验收状态与证据索引，不修改功能范围、oracle 或跳过任何仍缺的远程验证要求；rv-2 补验责任与复现命令完整移交到 Final Reconciliation 与 `rv-2-ci.md`。
 - Review: 执行器按实测结果填写并核对横幅一致性，待独立 verifier 与人工复核；Human-Confirmed 项留给人审。
+
+### 修复静态导入漏选与同名模块误选，补充历史双库证据
+- Type: implementation / evidence
+- Before: 依赖图遗漏带 src 前缀的引用，业务包内的 types.py 可能匹配标准库引用。首次独立验证报告为 RED。
+- After: 统一两种源码导入路径，保留已删除模块的引用边，收窄测试裸名别名。补充回归守卫、真实入口失败探针、旧提交 PR #151 双库全量记录与字幕演示。
+- Reason: 独立验证复现错误选集，新增删除场景也先复现漏选。历史 Actions 运行只覆盖全量回退。
+- Impact: 本地和 CI 共享修复，验收范围和标准不变。rv-2 仍缺可映射 PR、main 推送及真实 Nightly 证据，未勾选。
+- Review: 执行侧复跑通过，待 runner 独立复验及人工审阅。历史运行不证明修复后的远程行为。

@@ -276,18 +276,29 @@ def build_ast_dependency_graph(repo_root: Path | None = None) -> AstDependencyGr
             path_to_module[relative_path] = module_name
             module_to_path[module_name] = relative_path
             bare_name = relative_path.rsplit("/", 1)[-1][: -len(".py")]
-            if bare_name != module_name:
+            # 仅 tests/ 下非标准库词干允许裸别名（兼容 pytest prepend 模式下的兄弟模块导入）；
+            # src/ 包的裸文件名（如 types.py）绝不能劫持 import types 等标准库导入边。
+            if (
+                relative_path.startswith("tests/")
+                and bare_name != module_name
+                and bare_name != "__init__"
+                and bare_name not in sys.stdlib_module_names
+            ):
                 bare_candidates.setdefault(bare_name, []).append(module_name)
 
+    top_level_modules = {name.split(".")[0] for name in module_to_path}
     unique_bare_aliases = {
         bare: candidates[0]
         for bare, candidates in bare_candidates.items()
-        if len(set(candidates)) == 1 and bare not in module_to_path
+        if len(candidates) == 1 and bare not in top_level_modules
     }
 
     def _canonical_target(target: str) -> str:
         if target in module_to_path:
             return target
+        # 删除后模块索引不再包含目标，仍需按历史路径匹配带 src 前缀的导入。
+        if target.startswith("src."):
+            return target.removeprefix("src.")
         if target in unique_bare_aliases:
             return unique_bare_aliases[target]
         return target
