@@ -165,7 +165,7 @@ Dokploy v0.30.0 起支持在部署时从 OpenBao 读取密钥。值不存入 Dok
 
 1. 在 OpenBao 的 KV v2 中按 `<环境>/<应用>/<用途>` 写入密钥，例如 `prod/my-app/runtime`。
 2. 为 Dokploy 签发只读 token：策略只授予该应用路径的 `read`（界面自动补全另需 metadata 路径的 `list`），
-   并用 `token_bound_cidrs` 限定 Dokploy 服务器的 IP，设置有效期并定期更换。
+   并用 `token_bound_cidrs` 限定 Dokploy 服务器的 IP，配置有效期和轮换提醒。长期部署可使用[周期令牌和服务器自动续期](openbao-deployment-renewal.md)。
 3. Dokploy → Settings → Secrets → Add Provider，选择 HashiCorp Vault / OpenBao，填写名称（如 `prod-openbao`）、
    OpenBao 地址、上一步的 token 和 KV Mount，测试连接后分配给项目。
 4. 在应用的 Environment 面板中，不敏感项直接填写，密钥只写引用：
