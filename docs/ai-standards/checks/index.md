@@ -9,6 +9,7 @@
 | 迁移脚本、分支合并、旧数据、数据库方言、应用启动升级或迁移日志配置 | [Alembic 数据库迁移](database/alembic.md) | ALEMBIC-001 迁移链、002 数据兼容、003 宿主日志 |
 | 删除组件、替换实现、迁移入口、删除回归测试 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-001 原有职责的去向 |
 | 生成测试凭据、复用服务或切换测试目标 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-002 凭据与目标一致 |
+| 项目复制、发布包裁剪、依赖排除 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-003 产物独立运行 |
 | 正则拦截口语、关键词白名单、业务词或 Skill ID 硬编码分支 | [禁止硬编码意图与业务分支](engineering/intent-hardcoding.md) | HARDCODE-001 禁止正则穷举与业务硬编码 |
 | 多层配置、范围切换、继承与覆盖 | [配置读写范围](engineering/configuration-scope.md) | CONFIG-001 保存与回读隔离 |
 | 宿主 SDK、弹窗、iframe、WebView、Worker、测试替身 | [运行环境能力差异](engineering/runtime.md) | RUNTIME-001 调用环境与替身能力 |

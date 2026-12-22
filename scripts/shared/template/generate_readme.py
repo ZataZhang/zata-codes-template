@@ -20,6 +20,10 @@ English | [简体中文](README.zh.md)
 
 ## Quick Start
 
+Before starting, set `DATABASE_URL` in `.env.local` to the connection URL for your project database.
+The template does not retain local credentials after database setup.
+See [configuration](docs/guides/configuration.md).
+
 ```bash
 just sync dev
 just run
@@ -65,6 +69,9 @@ Put non-sensitive defaults in `config.toml` and local environment variables or s
 > 请在此处添加项目简介。
 
 ## 快速开始
+
+启动前，在 `.env.local` 中设置指向项目数据库的 `DATABASE_URL`。
+模板建库后不会保留本机凭据，详见[配置指南](docs/guides/configuration.md)。
 
 ```bash
 just sync dev

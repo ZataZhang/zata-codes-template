@@ -877,10 +877,25 @@ copy name force='':
     # 不显式排除就会随 copy 落进派生项目；sync_template.sh 走 git clone，
     # 天然看不到未跟踪目录，因此无需（也无法）在那里登记。
     #
+    # 这些测试依赖不分发的 Skill，复制文件和裁剪核心测试名单共用同一列表。
+    skill_tests=(
+        tests/guards/test_prd_skill_checker.py
+        tests/test_prd_contract.py
+        tests/test_prd_human_review_checklist.py
+        tests/test_zata_writer_gzh_build.py
+        tests/test_desktop_app_demo_recording_stitch.py
+    )
+    skill_excludes=()
+    for skill_test in "${skill_tests[@]}"; do
+        skill_excludes+=("--exclude=/$skill_test")
+    done
+
     # 注意：以下 rsync filter 列表靠反斜杠续行，中间不能插入注释行。
     # `\` 会把注释行并入同一逻辑行，`#` 之后的源和目标路径会被整段丢弃，
     # rsync 因缺少参数直接报 usage 错误。
     rsync -av \
+        --include='/.env.example' \
+        --include='/.env.*.example' \
         --include='**/.env.example' \
         --include='**/.env.*.example' \
         --exclude='.env' \
@@ -910,10 +925,11 @@ copy name force='':
         --exclude='*.egg-info' \
         --exclude='__pycache__' \
         --exclude='/prompt' \
+        --exclude='/scripts/shared/view/inline_diff.py' \
         --exclude='/skills' \
         --exclude='/tasks/evidence/' \
         --exclude='/project-capabilities' \
-        --exclude='/tests/guards/test_prd_skill_checker.py' \
+        "${skill_excludes[@]}" \
         --exclude='/tests/test_project_capabilities_distribution.py' \
         --exclude='tasks/archive/*.md' \
         --exclude='tasks/pending/*.md' \
@@ -934,6 +950,11 @@ copy name force='':
         --exclude='/.env.view-state' \
         --exclude='/zata_code_template.zip' \
         "$TEMPLATE_DIR/" "$NEW_DIR/"
+
+    grep -Fvx -f <(printf '%s\n' "${skill_tests[@]}") "$TEMPLATE_DIR/tests/core_set.txt" > "$NEW_DIR/tests/core_set.txt"
+
+    # 查看器通过软链接复用模板专属 Skill，只展开这一个文件，避免跟随其他链接。
+    rsync -aL "$TEMPLATE_DIR/scripts/shared/view/inline_diff.py" "$NEW_DIR/scripts/shared/view/"
 
     # Source-machine secrets may be needed to provision the copy's isolated
     # migration database, but must not become part of the derived project.

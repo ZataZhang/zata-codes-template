@@ -68,7 +68,7 @@ testmon 2.2 的 `TestmonData._init_for_local_run` 和 `fetch_or_create_environme
 | `just test-budget [junit]` | 汇总耗时和用例数，省略文件时先跑全量档。本地仅报告，CI 通过 `--enforce-seconds` 强制耗时上限 |
 | `just test-debt [top]` | 测试瘦身证据：重复用例块、最贵重复文件、最慢文件榜；只出证据不改代码 |
 | `just bench-test` | 验证 warm / after-edit 场景的 `just test` 是否满足 30 秒预算 |
-| `just view [路径]` | **仅模板仓库私有，不随 `just sync-template` 同步。** 打开本机改动查看器（默认改动视图，按 `Staged Changes` / `Changes` 两段列出，后者由未暂存与未跟踪合并而来；重命名合并为一条 `R` 项并标出旧路径——包括普通 `mv` 造成的「删除 + 未跟踪新文件」，服务端在仓库外的一次性索引上按内容相似度配对，真实索引不受影响；`--files` 切文件视图；`Git Log` 首次打开时才加载代码与本地/远程分支提交图，每页 50 条；选中提交后可跳转到既有改动界面浏览该提交的文件列表与逐文件 diff；`Changes` 旁的加号可 `git add`；内容区头部可把当前文件交给系统默认应用打开）；第二条命令起复用常驻实例（秒开） |
+| `just view [路径]` | **随 `just copy` 初始化，不随 `just sync-template` 同步。** 打开本机改动查看器（默认改动视图，按 `Staged Changes` / `Changes` 两段列出，后者由未暂存与未跟踪合并而来；重命名合并为一条 `R` 项并标出旧路径——包括普通 `mv` 造成的「删除 + 未跟踪新文件」，服务端在仓库外的一次性索引上按内容相似度配对，真实索引不受影响；`--files` 切文件视图；`Git Log` 首次打开时才加载代码与本地/远程分支提交图，每页 50 条；选中提交后可跳转到既有改动界面浏览该提交的文件列表与逐文件 diff；`Changes` 旁的加号可 `git add`；内容区头部可把当前文件交给系统默认应用打开）；第二条命令起复用常驻实例（秒开） |
 | `just view-install` / `zview [目录或文件 ...]` | **`view-install` 为模板仓库私有；`zview` 用全局那一份即可。** 全局 `zview` 支持打开一个目录、一个文件或多个文件；多文件在同一个查看器标签栏中切换。相对路径从当前 shell 目录解析，打开文件时以这些文件父目录的最近共同目录作为浏览根；Git 仓库子目录只显示该子树的文件、改动和历史，普通目录只浏览文件；全局登记与日志保存在用户缓存目录 |
 | `just diff` | 模板仓库私有的 `just view --diff` 薄别名 |
 | `uv run mkdocs build` | 验证文档站点 |
@@ -163,6 +163,7 @@ gh api repos/<owner>/<repo>/check-runs/<job-id>/annotations --jq '.[].message'
 - `just sync-template` 的默认跳过名单（`scripts/shared/template/sync_template.sh` 的 `_is_skipped_by_default`）已包含 `justfile`；`justfile.shared` 仍按常规规则进入 NEW/CHANGED 候选清单。
 - `just copy <dir>` 通过定位 `justfile` 中的 `# Copy template to a new directory` 段落标记，把 `copy` recipe 及其之后的内容从 destination 的 `justfile` 中 trim 掉；destination 仍保留 `set allow-duplicate-recipes`、`import 'justfile.shared'` 与 `default`/`run`/`down`/`frontend` 起始版本。该 marker 是 contract，调整 `copy` 上方注释时需保持 marker 文本不变。复制目标位于另一个 Git 仓库内部时，不安装父仓库 hooks、不暂存或提交父仓库内容，也不为副本强行创建初始提交；独立副本仍按原流程初始化 Git 并创建初始提交。
 - `just copy <dir>` 的 rsync 排除名单分两类：构建产物与本地依赖（`.git`、`.venv`、`node_modules`、`dist`、缓存与日志等），以及模板维护者专属内容（`/skills`、`/prompt`、`.iar.toml`、`.kedacode.toml`、`zata_code_template.zip`）；内容目录均以 `/` 锚定根目录，避免误伤 `src/backend/engines/skills/` 这类同名子目录。
+- `just copy` 显式保留根目录和子目录的环境配置示例，以兼容 macOS openrsync。查看器的 `inline_diff.py` 在模板里链接到 `skills/git-diff-report/`，派生时只将该链接展开为普通文件，保留独立运行能力。依赖模板专属 Skill 的测试和对应的 `tests/core_set.txt` 条目一起排除。
 - 模板维护者的本机工具状态同样排除：`.kc-worktrees/`（任务工作树）、`.kedacode/`（KedaCode（kc）runner 会话记忆，`.kedacode.toml` 显式指向的新目录）、`.iar/` 与 `.iar-worktrees/`（改名前旧目录，残留防漏）、`.workbuddy-ai/`（AI 工具笔记）、`.agent-runner/`（自动化 runner 本地状态）与 `.env.view-state`（本机查看器端口）。它们在 `.gitignore` 里，但 rsync 不读 `.gitignore`，不显式排除就会随 copy 落进派生项目。`.env.local` 与其他非示例 dotenv 文件不进入派生项目；`just copy` 只在隔离数据库迁移期间临时使用来源 `.env.local`，完成后移除，并在 `--force` 情况下恢复目标项目原有文件。`.pnpm-store/`、Next `.next/` 输出、Playwright 报告/结果、覆盖率与类型检查缓存、`tasks/evidence/` 都是本机产物，复制时一并排除。
 - 从单文件旧版升级时，建议手工把本地 `justfile` 重写为最小私有版（`import 'justfile.shared'` + 项目特有 recipe），避免与 import 进来的共享 recipe 重复定义。
 
@@ -203,7 +204,7 @@ view *args:
 
 ## Local File Viewer
 
-`just view`（仅本模板仓库提供）与安装后的全局 `zview` 起一个只绑 `127.0.0.1` 的查看器（文件树 + 文件内容与文本编辑 + Markdown 任务清单直点切换 + 改动视图 + 按需加载的本地/远程 Git Log 图与提交 diff + 暂存 + 在系统中打开），
+`just view`（模板和新建副本提供）与安装后的全局 `zview` 起一个只绑 `127.0.0.1` 的查看器（首次提交前也可读取当前分支；文件树 + 文件内容与文本编辑 + Markdown 任务清单直点切换 + 改动视图 + 按需加载的本地/远程 Git Log 图与提交 diff + 暂存 + 在系统中打开），
 逻辑在 `scripts/shared/view/`，该目录**不随 `just sync-template` 下发**：派生项目
 用全局 `zview` 一份即可，不必各带一份必须分别维护的副本。这里只记与工具链
 约定相关的部分。
