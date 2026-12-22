@@ -1,6 +1,6 @@
 ---
 name: prd
-description: "[Updated 2026-12-18] Generate an architecture-aware technical PRD split into two altitudes — a human review layer (Part A) and an executor build layer (Part B) — with a decision-oriented human review map, a front-loaded interpretation lock, a bounded design-challenge pass, and a risk-ordered acceptance evidence package that can be presented and accepted directly in an explicitly linked pull request. Triggers on: create a prd, write prd for, plan this feature. Prioritizes reuse, minimal-change plans, evidence-chain integrity, required output compliance, realistic validation, and conditional web research."
+description: "[Updated 2026-12-22] Generate an architecture-aware technical PRD split into two altitudes — a human review layer (Part A) and an executor build layer (Part B) — with a decision-oriented human review map, a front-loaded interpretation lock, a bounded design-challenge pass, and a risk-ordered acceptance evidence package that can be presented and accepted directly in an explicitly linked pull request. Triggers on: create a prd, write prd for, plan this feature. Prioritizes reuse, minimal-change plans, evidence-chain integrity, required output compliance, realistic validation, and conditional web research."
 ---
 
 # PRD Generator (Architecture-First)
@@ -298,7 +298,17 @@ After drafting and before the compliance gate, review the prose using Core Rule 
 
 ### Phase 7: PRD Compliance Gate
 
-Before handing off, verify the document against the **Checklist** at the end of this skill — that list is the single source of truth for required sections, blocks, and blockers. Use `rg -n "^## " <prd-file>` for a quick section-header check.
+**BLOCKER — run on every new or updated PRD after the last edit.** Resolve the script relative to this SKILL.md. Run the command yourself, replacing both paths with the actual paths:
+
+```sh
+python3 /path/to/prd/scripts/check_prd_structure.py /path/to/PRD.md
+```
+
+Use Python 3.9+ with PyYAML. If unavailable, use `uv run --with pyyaml python` with the same arguments. A missing checker or dependency is not a pass. Fix all reported issues and rerun until exit 0 before delivery. Report the result. Never tick or clear user choices to get a pass.
+
+The read-only check shares archive rules for headings, FR numbering, interpretation, validation and dependencies. It also checks the overview, review prompts, exact §1 → §7.6 action/result/reviewer matches and overview → §10 FR coverage. Keep the template's Chinese markers and bold labels, use “无需人工确认” when applicable, and place one action/result per table row. Extra validation cases are allowed. Use the documentation-only exception only for genuinely non-executable changes.
+
+Then review the remaining semantic items in the Checklist below, including scope, evidence quality and realistic entry points. A structure pass does not approve implementation, verify behavior or replace the separate archive check.
 
 When updating an existing PRD, run the Checklist against the entire file. If the existing file is non-compliant, preserve valid context and decisions but reorganize the document into the required structure instead of appending a compliant fragment to a non-compliant PRD.
 
@@ -417,7 +427,7 @@ Review-altitude only. Must include, in order:
      | 🤖 自动验证 | [edge or failure action] | [exact observable result] |
      ```
 
-     Use `👀 人审 + 自动验证` when the human must inspect a user-perceivable result as well as the automated assertions; its Section 7.6 oracle uses `reviewer: human` and includes a concrete `presentation`. Use `🤖 自动验证` when executable assertions and verifier evidence are sufficient; its oracle uses `reviewer: verifier`, with no Human-Confirmed product-review checkbox. The marker is review metadata, not behavior: copy each row's action and expected observation into the matching Section 7.6 oracle without changing their meaning; keep commands, evidence-chain details, and `rv-id` references in Part B.
+     Use `👀 人审 + 自动验证` when the human must inspect a user-perceivable result as well as the automated assertions; its Section 7.6 oracle uses `reviewer: human` and includes a concrete `presentation`. Use `🤖 自动验证` when executable assertions and verifier evidence are sufficient; its oracle uses `reviewer: verifier`, with no Human-Confirmed product-review checkbox. The marker is review metadata, not behavior: copy each row’s action and expected observation verbatim into the matching Section 7.6 behavior and expected fields; keep commands, evidence-chain details, and `rv-id` references in Part B.
 
      Include only behaviors that remain accepted. When repository evidence or a later decision shows that an example is obsolete or superseded, remove it from this table and replace it with the current behavior if known; do not leave it as a struck-through, crossed-out, or `superseded` oracle. Keep a short historical explanation only in the relevant reconciliation/change-log section when traceability matters. Follow the table with one line stating that its active behavior rows become the acceptance oracles, so correcting a behavior cell corrects the acceptance criteria.
 
@@ -772,7 +782,7 @@ Read [references/prd-content-rules.md](references/prd-content-rules.md) before g
 * [ ] Saved new PRDs to `tasks/pending/<PRIORITY>-<TYPE>-<YYYYMMDD-HHMMSS>-<slug>.md`
 * [ ] Did not require acceptance-completion checks for normal pending PRDs; for archive readiness, ran the bundled `scripts/check_prd_acceptance_checklist.py` checker when available (it exempts open `Human-Confirmed` items and requires a banner that agrees with §9)
 * [ ] For existing PRD updates, restructured the whole PRD to the required shape instead of appending to a non-compliant file
-* [ ] Ran a section compliance check, manually or with `rg -n "^## " <prd-file>`; all required sections are present in order
+* [ ] **BLOCKER:** Ran `scripts/check_prd_structure.py` on the final saved PRD and obtained exit 0 (Phase 7). Heading counts alone are insufficient
 * [ ] Functional Requirements use `FR-1`, `FR-2`, … identifiers, and Non-Goals + Risks And Follow-Ups sections are present
 * [ ] Included a dedicated `Acceptance Checklist` section (the single completion gate; no separate Definition Of Done) and did not collapse it into local requirement notes
 * [ ] **BLOCKER:** All validation/search commands are copy-paste executable; repository searches prefer `rg`, and any `grep` alternation uses an explicit compatible mode
