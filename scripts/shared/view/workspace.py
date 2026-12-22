@@ -1424,8 +1424,8 @@ def _is_pruned_path(relative_path: str) -> bool:
 
 def _read_current_branch_name(repository_root: Path) -> str:
     """读取当前检出的分支名；分离头指针时回退为短提交号。"""
-    branch_output = _run_git(repository_root, "rev-parse", "--abbrev-ref", "HEAD").strip()
-    if branch_output and branch_output != "HEAD":
+    branch_output = _run_git(repository_root, "branch", "--show-current").strip()
+    if branch_output:
         return branch_output
     return _run_git(repository_root, "rev-parse", "--short", "HEAD").strip()
 
