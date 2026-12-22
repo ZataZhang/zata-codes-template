@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
-def renew(origin: str, minimum_seconds: int, token: str) -> int:
+def renew(origin: str, minimum_ttl: int, token: str) -> int:
     """仅向指定 HTTPS 源续期自身，拒绝跳转、短租约和不可续期响应。"""
     parsed = urlsplit(origin)
     if (
@@ -21,7 +21,7 @@ def renew(origin: str, minimum_seconds: int, token: str) -> int:
         or parsed.query
         or parsed.fragment
         or not token
-        or minimum_seconds <= 0
+        or minimum_ttl <= 0
     ):
         raise ValueError("invalid renewal configuration")
     connection = HTTPSConnection(parsed.hostname, parsed.port, timeout=20)
@@ -37,7 +37,7 @@ def renew(origin: str, minimum_seconds: int, token: str) -> int:
             raise RuntimeError("renewal rejected")
         auth = json.loads(response.read(65536))["auth"]
         ttl = auth["lease_duration"]
-        if auth["renewable"] is not True or type(ttl) is not int or ttl < minimum_seconds:
+        if auth["renewable"] is not True or type(ttl) is not int or ttl < minimum_ttl:
             raise RuntimeError("renewal below threshold")
         return ttl
     finally:
