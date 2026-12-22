@@ -196,12 +196,15 @@ def check_alembic_single_head(project_root: Path) -> CheckOutcome | None:
         project_root: 仓库根目录。
 
     Returns:
-        校验结果；若仓库不包含 ``alembic.ini`` 则返回 None 表示跳过。
+        校验结果；无配置和迁移目录时返回 None。
     """
-    if not (project_root / "alembic.ini").is_file():
+    if (
+        not (project_root / "alembic.ini").is_file()
+        and not (project_root / "alembic/versions").exists()
+    ):
         return None
     label = "alembic-single-head"
-    command = ["uv", "run", "alembic", "heads"]
+    command = [sys.executable, "-m", "alembic", "heads"]
     print(f"==> [{label}] {' '.join(command)}", flush=True)
     completed = subprocess.run(
         command,
@@ -222,11 +225,11 @@ def check_alembic_single_head(project_root: Path) -> CheckOutcome | None:
             detail=f"alembic heads exited with code {completed.returncode}",
         )
     head_lines = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
-    if len(head_lines) > 1:
+    if len(head_lines) != 1:
         return CheckOutcome(
             name=label,
             passed=False,
-            detail=f"expected at most 1 Alembic head, found {len(head_lines)}",
+            detail=f"expected exactly 1 Alembic head, found {len(head_lines)}",
         )
     return CheckOutcome(name=label, passed=True)
 
@@ -407,12 +410,21 @@ def _build_argument_parser() -> argparse.ArgumentParser:
         default=None,
         help="Git ref used as merge-base baseline for detecting changed frontend files.",
     )
+    parser.add_argument(
+        "--alembic-only", action="store_true", help="Require exactly one Alembic head"
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     """脚本命令行入口。"""
     args = _build_argument_parser().parse_args(argv)
+    if args.alembic_only:
+        outcome = check_alembic_single_head(PROJECT_ROOT)
+        if outcome is None or not outcome.passed:
+            print(outcome.detail if outcome else "Missing Alembic configuration", file=sys.stderr)
+            return 1
+        return 0
     return run_ci_local(
         project_root=PROJECT_ROOT,
         base_ref=args.base_ref,

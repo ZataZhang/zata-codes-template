@@ -52,6 +52,8 @@ RUN groupadd -r appgroup && useradd -r -g appgroup appuser
 # Copy Alembic configuration and migrations
 COPY alembic.ini ./
 COPY alembic ./alembic
+COPY scripts/shared/testing/ci_local.py ./scripts/shared/testing/ci_local.py
+RUN /app/.venv/bin/python scripts/shared/testing/ci_local.py --alembic-only
 
 # Ensure the runtime mount points exist so Docker named volumes inherit the
 # correct ownership when mounted at runtime. Both paths derive from
