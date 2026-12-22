@@ -11,7 +11,9 @@ scope: portable
 - 触发：新增、重命名、合并迁移或修改 `revision`、`down_revision`。
 - 排除：仅调整已有迁移的执行入口，脚本集合和版本关系不变。
 - 检查：以最新目标分支合并后的版本核对前驱、重复编号和预期分支头，从上个发布版本的隔离库升级至目标。
-- 证据：对照 `alembic heads`、`alembic history` 与升级后的 `alembic current`。按项目约定判断分支头数量。
+- 证据：对照 `alembic heads`、`alembic history` 与升级后的 `alembic current`。启用 Alembic 的项目要求恰好一个 head。
+- 验证：运行 `just test`，即使命中缓存也会检查迁移图。PR 的 `Alembic heads` 检查要求分支包含最新目标分支，并检查合并结果。若分支落后，先同步目标分支，按迁移规范处理分叉后再推送。
+- 合并：使用仓库合并命令再次检查当前提交的 CI 和目标分支。未启用分支保护时，直接在网页合并可绕过此检查。后端镜像构建会再次检查，失败时停止构建。
 
 ## ALEMBIC-002 · 有存量数据的目标数据库能完成升级吗？
 

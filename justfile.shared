@@ -1457,6 +1457,11 @@ test type="local": _check-completion
     #!/usr/bin/env bash
     set -euo pipefail
 
+    # 即使测试缓存命中，也要在项目虚拟环境里重新检查迁移图。
+    if [[ -f alembic.ini || -d alembic/versions ]]; then
+        uv run --frozen python scripts/shared/testing/ci_local.py --alembic-only
+    fi
+
     source ./scripts/shared/hooks/quality_flag.sh
 
     git_dir="$(quality_git_dir)"
@@ -1522,20 +1527,6 @@ test type="local": _check-completion
         rm -f "$lint_output_file"
         lint_tree_after_lint="$(quality_effective_tree working lint)"
         echo "✅ Lint passed. Proceeding to tests..."
-    fi
-
-    # Alembic must keep a single head regardless of whether the lint fast path
-    # was taken, so the check stays here even when lint is skipped above.
-    if command -v alembic &>/dev/null; then
-        alembic_heads="$(uv run alembic heads 2>/dev/null || true)"
-        if [ -n "$alembic_heads" ]; then
-            alembic_head_count="$(printf "%s\n" "$alembic_heads" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')"
-            if [ "$alembic_head_count" -gt 1 ]; then
-                echo "ERROR: Alembic migration graph must have exactly one head; found $alembic_head_count."
-                printf "%s\n" "$alembic_heads"
-                exit 1
-            fi
-        fi
     fi
 
     # Local runs use `-q` to shave startup/format overhead so a warm `just test`

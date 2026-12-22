@@ -26,6 +26,27 @@ env:
   PYTHON_VERSION: "3.13"
 
 jobs:
+  alembic-heads:
+    name: Alembic heads
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require the current base branch in the PR
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git merge-base --is-ancestor "refs/remotes/origin/$BASE_REF" "$PR_HEAD" || {
+            echo "::error::Update the PR branch with the latest $BASE_REF and rerun CI."
+            exit 1
+          }
+      - uses: astral-sh/setup-uv@v4
+      - run: uv run --no-project --with alembic==1.18.4 python scripts/shared/testing/ci_local.py --alembic-only
+
   frontend-build:
     name: Frontend Build
     runs-on: ubuntu-latest

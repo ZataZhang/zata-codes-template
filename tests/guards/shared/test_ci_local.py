@@ -3,7 +3,7 @@
 守护本地 CI 预检与 ``.github/workflows/ci.yml`` 的核心契约：
 - 仅在前端目录或 workspace 锁文件变更（或显式 ``--all-frontends``）时触发对应前端检查；
 - 自动跳过包含 ``--browser`` / ``playwright`` 的重型浏览器测试脚本，保留纯单测与构建；
-- 校验 Alembic 单 head（多 head 必须失败、缺少 ``alembic.ini`` 优雅跳过）；
+- 校验 Alembic 单 head（仅无迁移目录和配置的项目可跳过）；
 - ``justfile.shared`` 暴露 ``ci-local`` 入口并启用 ``process_guard.sh``。
 """
 
@@ -98,7 +98,7 @@ def test_check_alembic_single_head_rejects_multiple_heads(
 
     def fake_multi_heads(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(
-            args=["uv", "run", "alembic", "heads"],
+            args=[sys.executable, "-m", "alembic", "heads"],
             returncode=0,
             stdout="rev_a (head)\nrev_b (head)\n",
             stderr="",
@@ -112,7 +112,7 @@ def test_check_alembic_single_head_rejects_multiple_heads(
 
     def fake_single_head(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(
-            args=["uv", "run", "alembic", "heads"],
+            args=[sys.executable, "-m", "alembic", "heads"],
             returncode=0,
             stdout="rev_a (head)\n",
             stderr="",
@@ -130,3 +130,29 @@ def test_shared_justfile_exposes_ci_local_with_process_guard() -> None:
     assert "ci-local *args:" in shared_justfile
     assert "scripts/shared/testing/ci_local.py" in shared_justfile
     assert "process_guard.sh" in shared_justfile
+
+
+@pytest.mark.parametrize(("exit_code", "stdout"), [(0, ""), (1, "rev_a (head)")])
+def test_alembic_only_fails_closed(tmp_path, monkeypatch, exit_code, stdout):
+    """空迁移图、缺配置或命令失败时不得通过独立检查。"""
+    ci_local = _load_ci_local_module()
+    monkeypatch.setattr(ci_local, "PROJECT_ROOT", tmp_path)
+    assert ci_local.main(["--alembic-only"]) == 1
+    (tmp_path / "alembic/versions").mkdir(parents=True)
+
+    def fake_heads(command, **kwargs):
+        assert command == [sys.executable, "-m", "alembic", "heads"]
+        return subprocess.CompletedProcess(command, exit_code, stdout, "")
+
+    monkeypatch.setattr(ci_local.subprocess, "run", fake_heads)
+    assert ci_local.main(["--alembic-only"]) == 1
+
+
+def test_alembic_before_cache():
+    """测试缓存不得跳过迁移检查。"""
+    recipe = (
+        (_PROJECT_ROOT / "justfile.shared")
+        .read_text(encoding="utf-8")
+        .split('test type="local":', 1)[1]
+    )
+    assert recipe.index("--alembic-only") < recipe.index(".last_tested_commit")

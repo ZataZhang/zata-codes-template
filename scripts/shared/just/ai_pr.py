@@ -457,6 +457,16 @@ class PullRequestDelivery:
                 )
                 if not merge_method:
                     raise DeliveryError("No supported merge method is enabled.")
+                if (self.root / "alembic.ini").is_file():
+                    self._run(
+                        [
+                            "bash",
+                            "scripts/shared/just/verify_migration_pr.sh",
+                            self.repo_name,
+                            str(pr_number),
+                            head_sha,
+                        ]
+                    )
                 self._gh(
                     "pr",
                     "merge",
