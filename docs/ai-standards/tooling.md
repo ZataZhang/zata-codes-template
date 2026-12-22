@@ -383,13 +383,13 @@ uv run pre-commit run --show-diff-on-failure
     - 未跟踪那一趟不可省：`--all-files` 只覆盖 git 已知的文件，新建但尚未 `git add` 的文件对它完全不可见。漏掉这趟时，「新增文件后的首次提交」必然踩坑——全量 lint 放行 → test 标记写在未定型的内容上 → `git add -A` 后 `git commit` 的钩子才第一次看到这些文件并 autofix → 内容变了 → `check-test-flag` 判「标记已过期」，人和 agent runner 都只能回头重跑一遍 `just test`。
     - 因此首次引入新文件时，`just lint --full` 可能在未跟踪那一趟因 autofix 改写文件而失败一次；重跑即通过，这与仓库里其它 autofix 钩子的收敛方式一致。
 - `just lint --reuse`：显式运行 manual 重复检测 hooks：`jscpd`、`pylint-duplicate-code`，并补跑 `check-architecture`、`check-guidelines-consistency`、`check-max-file-lines`。
-- `just lint --repo`：本地交付前总入口，串行执行 `just lint --full`、`just lint --reuse`、`just test`、`uv run mkdocs build --strict`，并在最后重新确认 full lint/test 标记。
+- `just lint --repo`：完整仓库检查入口，串行执行 `just lint --full`、`just lint --reuse`、`just test`、`uv run mkdocs build --strict`，并在最后重新确认 full lint/test 标记。
 
 推荐顺序：
 
 1. 本地迭代和提交前频繁运行 `just lint`。
 2. 修改复用边界、架构规则、AI 规范入口或疑似重复逻辑时运行 `just lint --reuse`。
-3. 交付、PRD 归档或合并前运行 `just lint --repo`；如果时间受限，至少运行 `just lint --full` 和相关测试。
+3. 普通本地交付运行 `just test` 和相关专项验证。PRD 归档、合并前或明确要求完整仓库检查时运行 `just lint --repo`。
 
 ## AI Adapter Sync
 

@@ -61,7 +61,7 @@ nav:
           - 跨层传输限制: ai-standards/checks/reliability/transport.md
           - 增量测试与专项覆盖: ai-standards/checks/engineering/test-selection.md
       - 架构规范: ai-standards/architecture.md
-      - 代码复用规范: ai-standards/code-reuse.md
+      - 代码复用与按需重复检查: ai-standards/code-reuse.md
       - 命名规范: ai-standards/naming.md
       - 注释与 Docstring: ai-standards/comments-docstrings.md
       - 文档规范: ai-standards/documentation.md
