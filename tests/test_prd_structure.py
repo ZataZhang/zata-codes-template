@@ -1,5 +1,6 @@
 """Exercise the installed-style PRD draft checker through its CLI."""
 
+import importlib
 import subprocess
 import sys
 from pathlib import Path
@@ -107,7 +108,6 @@ DRAFT = (
 @pytest.mark.parametrize(
     ("before", "after", "error"),
     [
-        ("搜索框", "搜索框", ""),
         ("- [ ] 我确认样例", "- [x] 我确认样例", ""),
         ("**现在**　仅有列表", "", "Feature Overview"),
         ("（FR-1）", "（FR-2）", "missing FR-1"),
@@ -125,15 +125,24 @@ DRAFT = (
         ("## 11. Non-Goals", "```md\n## 11. Non-Goals\n```", "Non-Goals"),
     ],
 )
-def test_draft_gate(tmp_path: Path, before: str, after: str, error: str) -> None:
-    """Draft validation rejects omissions without touching approval state."""
-    draft = tmp_path / "pending PRD.md"
+def test_draft_gate(before: str, after: str, error: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the same validation logic without spawning a new interpreter per mutation."""
+    monkeypatch.syspath_prepend(str(CHECKER.parent))
+    checker = importlib.import_module("check_prd_structure")
     assert before in DRAFT
-    original = DRAFT.replace(before, after, 1)
-    draft.write_text(original, encoding="utf-8")
+    issues = checker.validate(DRAFT.replace(before, after, 1))
+    if error:
+        assert any(error in message for _, message in issues), issues
+    else:
+        assert not issues
+
+
+def test_draft_cli(tmp_path: Path) -> None:
+    """Verify the actual CLI accepts open items without editing them."""
+    draft = tmp_path / "pending PRD.md"
+    draft.write_text(DRAFT, encoding="utf-8")
     result = subprocess.run(
         [sys.executable, str(CHECKER), str(draft)], capture_output=True, text=True, check=False
     )
-    assert result.returncode == int(bool(error)), result.stderr
-    assert error in result.stderr
-    assert draft.read_text(encoding="utf-8") == original
+    assert result.returncode == 0, result.stderr
+    assert draft.read_text(encoding="utf-8") == DRAFT
