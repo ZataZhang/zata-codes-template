@@ -293,9 +293,8 @@ def _required_section_issues(file_content: str) -> list[tuple[int, str]]:
             continue
         section_positions.append((section_name, matching_indexes[0]))
 
-    for previous_section, current_section in zip(
-        section_positions, section_positions[1:], strict=False
-    ):
+    for index, current_section in enumerate(section_positions[1:]):
+        previous_section = section_positions[index]
         previous_name, previous_index = previous_section
         current_name, current_index = current_section
         if current_index < previous_index:
@@ -973,22 +972,26 @@ def _delivery_ref_tokens(raw_value: str) -> set[str]:
     return {Path(value).name}
 
 
+def structure_issues(file_content: str) -> list[tuple[int, str]]:
+    """Check shared PRD requirements without enforcing archive readiness."""
+    return (
+        _required_section_issues(file_content)
+        + _part_a_metadata_issues(file_content)
+        + _interpretation_echo_issues(file_content)
+        + _functional_requirement_issues(file_content)
+        + _oracle_schema_issues(file_content)
+        + _delivery_field_value_issues(file_content)
+        + _delivery_gate_banner_issues(file_content)
+    )
+
+
 def _validate_file(
     path: Path, *, require_archive_reconciliation: bool = False
 ) -> list[tuple[int, str]]:
     """Read a PRD file and return checklist or oracle-integrity issues."""
 
     file_content = path.read_text(encoding="utf-8")
-    issues = (
-        _required_section_issues(file_content)
-        + _part_a_metadata_issues(file_content)
-        + _interpretation_echo_issues(file_content)
-        + _functional_requirement_issues(file_content)
-        + _unchecked_items_in_acceptance_section(file_content)
-        + _oracle_schema_issues(file_content)
-        + _delivery_field_value_issues(file_content)
-        + _delivery_gate_banner_issues(file_content)
-    )
+    issues = structure_issues(file_content) + _unchecked_items_in_acceptance_section(file_content)
     if require_archive_reconciliation:
         acceptance_banner = find_acceptance_banner(file_content)
         validation_blocked = (
