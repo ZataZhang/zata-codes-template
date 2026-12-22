@@ -21,7 +21,7 @@
 - `@pytest.mark.slow`：真实 git、子进程、网络或其他重 I/O 导致的慢测试。
 - `@pytest.mark.real_api`：需要真实 API key 或外部在线服务的测试。
 
-日常开发使用 `just test` 即可跳过这两类测试，并只跑核心档；CI 或交付前使用 `just test all` 做全量回归。核心档名单、棘轮与共享库守卫的完整说明见 [测试规范](../ai-standards/testing.md) 的「测试分层与本地核心档」。
+日常开发使用 `just test` 即可按 AST 反向依赖只跑关联增量测试（marker 过滤仍会跳过这两类测试）；需要手动全量回归时使用 `just test all`。纯增量选集、按需 Nightly 全量、成本棘轮与共享库守卫的完整说明见 [测试规范](../ai-standards/testing.md) 的「测试分层与本地纯增量」。
 
 ## 测试分层建议
 

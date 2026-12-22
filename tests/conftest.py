@@ -10,14 +10,14 @@ worker 互相污染快照。
 哨兵误报残留，也可能被测试里的整库收敛操作改坏。故在有 realdb 测试被选中时先探测
 外部写者，命中即 fail-fast。
 
-``--core-tier`` 把本次收集收窄到本地核心档，口径见 ``docs/ai-standards/testing.md``。
+兼容开关 ``--core-tier`` 仅供下游旧自定义 flags 使用，按 AST 增量计划过滤收集，
+不再并入 ``tests/core_set.txt``；默认 ``just test`` 直接传选中的测试文件路径。
 """
 
 from __future__ import annotations
 
 import importlib.util
 import os
-import re
 import socket
 import sys
 from pathlib import Path
@@ -286,11 +286,8 @@ def _guard_shared_database_external_writer(config: pytest.Config) -> None:
     )
 
 
-_CORE_TIER_LIST_PATH = Path(__file__).resolve().parent / "core_set.txt"
-
-
 def pytest_addoption(parser: pytest.Parser) -> None:
-    """注册 ``--core-tier``：把本次收集收窄到本地核心档。
+    """注册兼容开关 ``--core-tier``：按 AST 增量计划过滤收集，不并入固定核心名单。
 
     Args:
         parser: pytest 选项解析器。
@@ -299,126 +296,56 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--core-tier",
         action="store_true",
         default=False,
-        help="只跑 tests/core_set.txt 列出的文件与显式 core 标记的用例（本地档口径，全量交 CI）",
+        help="兼容旧自定义 flags：按 AST 增量计划过滤收集（默认 just test 直接传测试文件路径）",
     )
 
 
-_CORE_TIER_PATHS_CACHE: set[str] | None = None
-_CORE_MARKER_PATTERN = re.compile(r"\bpytest\.mark\.core\b")
+_AST_INCREMENTAL_PLAN_CACHE: "tuple[str, frozenset[str], tuple[str, ...]] | None" = None
 
 
-def _load_core_tier_paths() -> set[str]:
-    """读取本地核心档名单（进程内缓存一次）。
-
-    Returns:
-        名单内测试文件的绝对路径集合；名单文件缺失时为空集合。
-    """
-    global _CORE_TIER_PATHS_CACHE  # noqa: PLW0603
-    if _CORE_TIER_PATHS_CACHE is not None:
-        return _CORE_TIER_PATHS_CACHE
-    listed_paths: set[str] = set()
-    if _CORE_TIER_LIST_PATH.is_file():
-        # 名单里的路径相对仓库根，而名单文件本身在 tests/ 下，必须以仓库根为基准解析。
-        project_root_path = _CORE_TIER_LIST_PATH.resolve().parents[1]
-        for raw_line in _CORE_TIER_LIST_PATH.read_text(encoding="utf-8").splitlines():
-            stripped = raw_line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            listed_paths.add(str((project_root_path / stripped).resolve()))
-    _CORE_TIER_PATHS_CACHE = listed_paths
-    return listed_paths
-
-
-def _declares_core_marker(module_path: Path) -> bool:
-    """测试模块源码里是否显式声明了 ``core`` 标记。
-
-    例外通道直接读源码而不是等 ``just test-core-refresh`` 把它写进名单，否则新加的
-    ``@pytest.mark.core`` 要跑一次几分钟的全量才生效，等于没有例外。
-
-    Args:
-        module_path: 测试模块的绝对路径。
+def _ast_incremental_plan() -> "tuple[str, frozenset[str], tuple[str, ...]]":
+    """动态加载共享 ``test_tiers.py`` 取本地 AST 增量计划并缓存一次。
 
     Returns:
-        源码出现 ``pytest.mark.core`` 时为 True。
+        ``(计划模式, 选中测试绝对路径集合, 摘要原因)``；脚本不可用时回退 ``full`` 不裁剪。
     """
-    try:
-        return bool(_CORE_MARKER_PATTERN.search(module_path.read_text(encoding="utf-8")))
-    except (OSError, UnicodeDecodeError):
-        return False
-
-
-_WORKING_TREE_PLAN_CACHE: "tuple[set[str], set[str], list[str], bool] | None" = None
-
-
-def _working_tree_test_plan() -> "tuple[set[str], set[str], list[str], bool]":
-    """本地档本次要额外覆盖的测试：改动/新增的测试、预算内的 src 映射测试。
-
-    把"改了代码就把覆盖它的测试临时放开"做成机制，而不是写进提示词指望 agent 记得：
-    最该验证的那批用例往往正是被耗时规则请出本地档的贵文件，回归最容易漏的就是这里；
-    而且 ``check-test-flag`` 把标记绑在整份有效树上，本地档若不含这些测试，门禁就会给
-    一条从未执行过的用例盖章。
-
-    "什么算改动"与"改动映射到哪些测试"的判断只有一份实现：``scripts/shared/testing/test_tiers.py``。
-    这里按文件路径动态加载它并缓存，非本地档会话（CI 全量、单跑某个文件）不付这份成本；
-    conftest 自己不再写一遍 git 采集——那正是仓库重复检测 hook 要拦的东西。
-
-    Returns:
-        ``(改动测试绝对路径集合, 预算内 src 映射测试绝对路径集合, 超预算的映射测试相对路径,
-        影响面是否无法收窄)``。脚本不可用时集合为空，本地档退化成只读名单，不会误放大成全量。
-    """
-    global _WORKING_TREE_PLAN_CACHE  # noqa: PLW0603
-    if _WORKING_TREE_PLAN_CACHE is not None:
-        return _WORKING_TREE_PLAN_CACHE
-    project_root_path = _CORE_TIER_LIST_PATH.resolve().parents[1]
+    global _AST_INCREMENTAL_PLAN_CACHE  # noqa: PLW0603
+    if _AST_INCREMENTAL_PLAN_CACHE is not None:
+        return _AST_INCREMENTAL_PLAN_CACHE
+    project_root_path = Path(__file__).resolve().parents[1]
     tiers_script_path = project_root_path / "scripts" / "shared" / "testing" / "test_tiers.py"
-    empty_plan: "tuple[set[str], set[str], list[str], bool]" = (set(), set(), [], False)
+    fallback_plan: "tuple[str, frozenset[str], tuple[str, ...]]" = (
+        "full",
+        frozenset(),
+        ("选集脚本不可用，兼容开关不裁剪收集（保持全量）",),
+    )
     if not tiers_script_path.is_file():
-        _WORKING_TREE_PLAN_CACHE = empty_plan
-        return _WORKING_TREE_PLAN_CACHE
+        _AST_INCREMENTAL_PLAN_CACHE = fallback_plan
+        return fallback_plan
     module_spec = importlib.util.spec_from_file_location("zata_test_tiers", tiers_script_path)
     if module_spec is None or module_spec.loader is None:
-        _WORKING_TREE_PLAN_CACHE = empty_plan
-        return _WORKING_TREE_PLAN_CACHE
+        _AST_INCREMENTAL_PLAN_CACHE = fallback_plan
+        return fallback_plan
     tiers_module = importlib.util.module_from_spec(module_spec)
     module_spec.loader.exec_module(tiers_module)
-    changed_tests, mapped_within, mapped_over, prefer_full_run = (
-        tiers_module.working_tree_test_plan()
+    selection = tiers_module.build_local_plan()
+    selected_absolute = frozenset(
+        str((project_root_path / relative_path).resolve()) for relative_path in selection.test_paths
     )
-
-    def _to_absolute(relative_paths: list[str]) -> set[str]:
-        """把脚本返回的相对路径转成绝对路径集合。
-
-        Args:
-            relative_paths: 相对仓库根的路径列表。
-
-        Returns:
-            对应的绝对路径字符串集合。
-        """
-        return {
-            str((project_root_path / relative_path).resolve()) for relative_path in relative_paths
-        }
-
-    _WORKING_TREE_PLAN_CACHE = (
-        _to_absolute(list(changed_tests)),
-        _to_absolute(list(mapped_within)),
-        list(mapped_over),
-        bool(prefer_full_run),
+    _AST_INCREMENTAL_PLAN_CACHE = (
+        str(selection.mode),
+        selected_absolute,
+        tuple(selection.reasons),
     )
-    return _WORKING_TREE_PLAN_CACHE
+    return _AST_INCREMENTAL_PLAN_CACHE
 
 
 def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
-    """``--core-tier`` 生效时，跳过本地档之外的测试模块，连 import 都不做。
+    """仅当显式传入兼容开关 ``--core-tier`` 时按 AST 增量计划过滤收集。
 
-    本地档 = ``core_set.txt`` ∪ 改动/新增的测试 ∪ 改动 src 映射到的测试 ∪ 显式 ``core``
-    标记。前两条保证"改过的东西一定被验证"，第三条补上"改了产品代码后，覆盖它的贵用例
-    即使被耗时规则请出了名单，这一次也要跑"。
-
-    过滤放在 collection 之前而不是 ``pytest_collection_modifyitems``：本仓 1300+ 条用例
-    分布在 150+ 个模块里，光把全部模块 import 一遍再 deselect 就要好几秒，而本地档整个
-    预算只有 30s。也不走 ``-m`` 表达式，是为了让 ``pytest.ini`` 的 ``addopts`` 保持唯一
-    口径——本地档与全量档共用同一套 marker 排除（slow / real_api / redis），本地档只是
-    在其上再按文件切一刀，两边不存在"本地跑过但语义不同"的第二套规则。
+    默认本地 ``just test`` 与远程 CI 增量步骤都直接把选中的测试文件路径传给 pytest，
+    不经过本开关，也不会合并 ``tests/core_set.txt``。保留本开关只为下游自定义
+    ``JUST_LOCAL_TEST_FLAGS`` 仍带 ``--core-tier`` 时不报未知参数错误。
 
     Args:
         collection_path: 待判断的文件路径。
@@ -431,17 +358,16 @@ def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool 
         return None
     if collection_path.suffix != ".py" or not collection_path.name.startswith("test_"):
         return None
-    resolved_key = str(collection_path.resolve())
-    changed_tests, mapped_tests, _mapped_over, _prefer_full = _working_tree_test_plan()
-    if resolved_key in _load_core_tier_paths():
-        return None
-    if resolved_key in changed_tests or resolved_key in mapped_tests:
-        return None
-    return not _declares_core_marker(collection_path.resolve())
+    plan_mode, selected_absolute, _reasons = _ast_incremental_plan()
+    if plan_mode == "skip":
+        return True
+    if plan_mode == "incremental":
+        return str(collection_path.resolve()) not in selected_absolute
+    return None
 
 
 def pytest_terminal_summary(terminalreporter: TerminalReporter, config: pytest.Config) -> None:
-    """``--core-tier`` 结束时打印本地档口径，让超支可见。
+    """显式使用兼容开关 ``--core-tier`` 时打印 AST 选集摘要。
 
     Args:
         terminalreporter: 终端报告器。
@@ -449,30 +375,14 @@ def pytest_terminal_summary(terminalreporter: TerminalReporter, config: pytest.C
     """
     if not config.getoption("core_tier", False):
         return
-    terminalreporter.write_sep("=", "local core tier")
-    changed_tests, mapped_tests, mapped_over, prefer_full_run = _working_tree_test_plan()
+    terminalreporter.write_sep("=", "ast incremental compat filter")
+    plan_mode, selected_absolute, reasons = _ast_incremental_plan()
     terminalreporter.write_line(
-        f"本地档 = 名单 {len(_load_core_tier_paths())} 个文件 ∪ 改动的 "
-        f"{len(changed_tests)} 个测试 ∪ src 映射补跑 {len(mapped_tests)} 个"
-        "（超出补跑预算的会点名）∪ core 标记。"
-        "墙钟超过 30s 预算时执行 `just test-core-refresh` 重算名单，"
-        "全量口径见 `just test all`，含 slow 的真·全量见 CI。"
+        f"兼容开关 --core-tier：计划模式 {plan_mode}，选中 {len(selected_absolute)} 个测试文件；"
+        "默认本地入口为 just test（直接传测试文件路径）。"
     )
-    if mapped_over:
-        terminalreporter.write_line(
-            f"⚠️  与本次改动相关但超出补跑预算、这次没跑的 {len(mapped_over)} 个文件："
-        )
-        for over_path in mapped_over:
-            terminalreporter.write_line(f"      {over_path}")
-        terminalreporter.write_line(
-            "   这些仍在 CI 全量档里；想现在就验掉它们：`just test-changed`（不设预算、不写提交"
-            "标记），或 `JUST_MAPPED_BUDGET_SECONDS=<秒> just test` 临时抬高预算。"
-        )
-    if prefer_full_run:
-        terminalreporter.write_line(
-            "⚠️  本次改动影响面无法收窄（tests/conftest.py、pytest.ini、src/backend/shared/、"
-            "依赖锁等），本地档只能给局部信号——收尾请跑 `just test all`。"
-        )
+    for reason_text in reasons[:5]:
+        terminalreporter.write_line(f"  · {reason_text}")
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -488,15 +398,6 @@ def pytest_configure(config: pytest.Config) -> None:
     """
     if hasattr(config, "workerinput"):
         return
-    if config.getoption("core_tier", False) and not _load_core_tier_paths():
-        # 名单缺失时 --core-tier 会把每个模块都 ignore 掉，pytest 只留一个
-        # "no tests collected"（退出码 5）作为报错，看不出是没名单；在这里提前
-        # 退出才能给出可操作提示。放在 pytest_configure（controller 进程、早于
-        # worker）而不是 ignore_collect，避免 worker 内 exit 被报成 crashed。
-        pytest.exit(
-            "`--core-tier` 没有可用名单：`tests/core_set.txt` 缺失或为空。"
-            "请执行 `just test-core-refresh` 生成后再跑 `just test`。"
-        )
     if config.getoption("collectonly", False):
         return
     _guard_shared_database_external_writer(config)

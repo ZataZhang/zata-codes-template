@@ -4,7 +4,8 @@
 
 > ✅ **交付前置**：无，可立即开工。结构化声明见 §8。
 
-> ⬜ **验收状态**：未开工。以 §9 为准。
+> ⏸️ **验收状态**：验证阻塞 — rv-1/rv-3 本地真实入口与执行侧自检已完成，rv-2 真实 GitHub Actions 远程事件受禁止 push/建 PR 规则限制未在本阶段执行；以 §9 与 Final Reconciliation 为准。
+> 本行是 §9 Acceptance Checklist 的投影，**那里是唯一事实源**。
 
 ## Feature Overview (功能一览)
 
@@ -166,17 +167,20 @@ PR 和 `main` 常规推送快速反馈增量结果；每日 Nightly 在有新合
    - 可映射改动：单次 pytest 执行选中的关联测试文件。
    - 明确免测：跳过 pytest 并打印跳过原因；`just test` 在 lint 通过后写入带原因的提交标记，`just test-changed` 不写标记。
    - 未知影响：不静默回退核心名单，打印未覆盖路径并提示执行 `just test all`（非零退出；`just test all` 通过后刷新提交标记）。
-   - 保留 `just test` 的 lint 前置、同树快路径与提交标记（标记绑定策略版本、基线与被测树），禁止空参数落入 pytest 全目录。
+   - 保留 `just test` 的 lint 前置、同树快路径与提交标记（前三行绑定分支/HEAD/有效 test tree 供 `check-test-flag` 读取，第 4 行绑定策略版本 `ast-incremental-v1`、第 5 行记录模式），禁止空参数落入 pytest 全目录。
+- 实现补充口径：本地差异为空（干净工作区）按显式 `skip` 跳过并说明原因；未知影响在 lint 前打印原因与 `just test all` 提示并以退出码 2 退出；本地增量意外收集 0 条（pytest 退出码 5）按失败处理。`JUST_LOCAL_TEST_FLAGS` 对本地增量批次继续生效；testmon 快照仅在 `just test all` 全量通过后发布。`--core-tier` 选项名在 `tests/conftest.py` 保留为兼容过滤开关（不合并 `core_set.txt`、仅按 `build_local_plan` 过滤，供下游旧自定义 flags 不报错）；固定名单刷新命令 `test-core-refresh` 与 `test-tier-report` 随名单机制退役（`core_set.txt` 与 `.test_durations.json` 数据文件保留给 `test-debt` 参考与 `just copy` 兼容，默认选测绝不读取）。
 5. **远程常规运行（PR 与 `main` push）**。
    - 明确免测：跳过 Python 测试步骤并在 step summary 写明跳过原因，保留文档构建、前端构建、E2E 与发布冒烟。
    - 可映射改动：双库（PostgreSQL / MySQL）各自单次启动 pytest 仅执行选中的关联测试文件，在 step summary 列出选中的测试文件及命中原因（直接改动 / AST 间接依赖 / 专项规则）。
    - 未知影响：双库当次直接运行常规全量（`not slow and not real_api and not redis`），产出 JUnit 并运行 `check_test_budget.py --enforce-seconds` 成本棘轮。
    - `main` 推送失败继续触发 `report-main-failure` 自动开 Issue。
+- 实现补充口径：`ci-plan` 输出 `mode=incremental|skip|full` 到 `$GITHUB_OUTPUT`、写 `$RUNNER_TEMP` 下的 JSON/文件清单并在 `$GITHUB_STEP_SUMMARY` 列出命中原因；`ci.yml` 增量步骤单次执行 `pytest` 选中文件数组，全量步骤产出 JUnit，全流程只保留一个 `check_test_budget.py --enforce-seconds` 步骤并限定 `mode == 'full'`。前端专项正则默认值收敛在 `test_tiers.py` 的 `DEFAULT_FRONTEND_PATTERNS`，环境变量 `TEST_TIERS_FRONTEND_PATTERNS` 仍可覆盖，workflow 不再内联正则列表。手动 `run_full_suite=false` 的 `workflow_dispatch` 按 `HEAD^1` 走常规分类；`report-main-failure` 覆盖 `push`、`schedule`、`workflow_dispatch` 三类失败。
 6. **按需 Nightly 双库全量与手动全量**。
    - `.github/workflows/ci.yml` 增加 `schedule`（每日低峰时段，如 `0 19 * * *` UTC）并在 `workflow_dispatch` 增加显式全量输入（如 `run_full_suite`）。
    - `schedule` 触发时，增加前置判断步骤：通过 GitHub REST API 查询同一 workflow 最近一次成功 `schedule` 运行的 `head_sha`（不依赖 runner 安装 `gh`），若与当前 `github.sha` 一致，则在 summary 标注「自上次成功 Nightly 以来 `main` 无新提交，跳过全量」并跳过双库测试步骤；若 `head_sha` 不同、查无历史或 API 查询失败，则保守执行双库常规全量、JUnit 产出与 `check_test_budget.py --enforce-seconds` 成本棘轮。
    - 手动 `workflow_dispatch` 开启全量时，跳过新提交判断，强制执行双库常规全量与成本棘轮。
    - Nightly 失败同样触发 `report-main-failure` 自动创建/追加「main CI 失败」Issue。
+   - 实现补充口径：`head_sha` 预检放在独立 `nightly-precheck` job（`actions: read` 权限、标准库 `urllib` 写 `GITHUB_OUTPUT`、纯 Python 启动无需 `uv sync`），该 job 在非 `schedule` 事件不发网络请求直接输出 `should_run=true`；`frontend-build`、`validate-template`、`e2e` 三个重 job 通过 `needs` + job 级 `if` 消费 `should_run`，使无新提交 Nightly 连前端构建与数据库服务都一并跳过（同时避开 `needs` 被跳过时的隐式 `success()` 陷阱）。
 
 ### 7.2 Change Impact Tree
 
@@ -184,11 +188,15 @@ PR 和 `main` 常规推送快速反馈增量结果；每日 Nightly 在有新合
 .
 ├── justfile / justfile.shared [修改] 本地纯增量入口、移除默认核心名单并入、标记语义与未知提示
 ├── scripts/shared/testing/test_tiers.py [修改] 实现 AST 反向依赖图、统一路径分类、输出命中原因与 CI 计划
-├── tests/conftest.py [修改] 保留收集前过滤与显式文件选集，移除模板默认核心名单并入
+├── tests/conftest.py [修改] 保留收集前过滤兼容开关 --core-tier（改为纯 AST 过滤，不再合并 core_set.txt）
 ├── .github/workflows/ci.yml [修改] PR/main 纯增量、未知回退全量、按需 Nightly schedule 与手动全量入口
-├── tests/guards/test_local_core_tier_budget.py [修改] 用纯增量与 Nightly 契约替换旧固定核心名单断言
-├── tests/guards/shared/test_test_tiers.py [修改] 补充 AST 绝对/相对导入、传递闭包、循环依赖、删文件、子目录 conftest、免测与未知回退测试
-├── docs/ai-standards/testing.md、tooling.md、mkdocs.yml [核对并更新] 本地纯增量、AST 依赖图与 Nightly 全量口径
+├── tests/guards/test_local_core_tier_budget.py [修改] 用纯增量、Nightly 预检与单预算棘轮契约替换旧固定核心名单断言
+├── tests/guards/shared/test_test_tiers.py [修改] 补充 AST 绝对/相对导入、传递闭包、循环依赖、删文件、子目录 conftest、免测与未知回退、Nightly HTTP 判定测试
+├── tests/guards/shared/test_tier_recipes.py [修改] 同步 test-changed 走 local-plan 的新参数契约与空选集/未知不跑 pytest 断言
+├── tests/guards/README.md [修改] 同步上述守卫测试职责说明
+├── scripts/shared/testing/test_debt_report.py [修改] 清理对退役名单刷新命令的帮助文案引用
+├── docs/dev/evaluation.md [核对并更新] 本地增量测试说明与 testing.md 锚点同步
+├── docs/ai-standards/testing.md、tooling.md [更新] 本地纯增量、AST 依赖图与 Nightly 全量口径；mkdocs.yml 核对无需改导航
 └── frontend-admin、frontend-public [不变] No frontend impact
 ```
 
@@ -196,11 +204,21 @@ PR 和 `main` 常规推送快速反馈增量结果；每日 Nightly 在有新合
 
 | Check | Command | Expected Result | If It Fails, Inspect First |
 |---|---|---|---|
-| 旧回退 | `rg -n 'fallback-core|core-tier' justfile* .github/workflows tests/conftest.py` | 模板默认入口无固定核心名单并入与旧回退 | 自定义 flags 与下游兼容路径 |
-| 单一选测源 | `rg -n 'select_changed_tests|ci-tier|ast' scripts/shared/testing .github/workflows` | 依赖图与路径分类仅存在于 `test_tiers.py` | workflow 内联脚本 |
-| 隐藏依赖 | `rg -n 'core_set.txt|last_tested_commit|test-core-refresh' hooks scripts docs justfile*` | 标记语义一致，固定名单不参与模板默认选测 | 提交钩子与文档残留 |
+| 默认入口旧回退 | `rg -n -e fallback-core -e core-tier justfile* .github/workflows` | 零匹配（模板默认 justfile 与 workflow 无固定核心名单并入与旧回退字样） | 自定义 flags 与注释残留 |
+| 兼容开关范围 | `rg -n -e core-tier tests/conftest.py` | 仅作为不合并 `core_set.txt` 的 AST 兼容过滤开关存在 | conftest 是否误读 `core_set.txt` |
+| 单一选测源 | `rg -n -e classify_change_paths -e build_ast_dependency_graph -e local-plan -e ci-plan scripts/shared/testing .github/workflows` | 依赖图与路径分类仅在 `test_tiers.py` 实现，workflow 只调用 `ci-plan` | workflow 内联路径逻辑或旧词根函数复活 |
+| 隐藏依赖 | `rg -n -e core_set.txt -e last_tested_commit -e test-core-refresh hooks scripts docs justfile*` | `last_tested_commit` 语义一致（含策略版本）；`core_set.txt` 仅残留于 `test-debt` 参考、`just copy` 拷贝过滤与退役说明文档，固定名单不参与默认选测 | 提交钩子与文档残留 |
 
 风险登记：R3 本地 AST 增量与提交标记（rv-1），R2 远程纯增量与按需 Nightly（rv-2）、未知影响全量回退（rv-3），R1 文档及配置一致性（§9）。守卫随契约同步修改，保留能检出漏跑与空集误放行的负控。
+
+### Risk Classification Register
+
+| 变更点 | 层级 | 判定依据 | 介入方式 | 预言 / 门禁 |
+|---|---|---|---|---|
+| 本地 AST 增量选集与提交标记 | R3 | 提交门禁标记若与实际执行测试不一致会误盖章放行（行为正确性关键） | 人工确认 + 可执行负控 | rv-1（含失败断言阻断与旧入口对照负控） |
+| 远程 PR/main 增量与按需 Nightly | R2 | 跨 CI 工作流与双库矩阵的运行行为变化，影响面与恢复流程明确 | 人工确认 + 强预言 | rv-2（真实远程事件受执行权限限制时按 §7.6 阻塞归档） |
+| 未知影响本地阻断与远程全量回退 | R2 | 全局配置误判增量会导致漏测或提交阻塞 | 执行 + 强预言自动门禁 | rv-3 |
+| 测试规范文档与导航同步 | R1 | 文案与配置一致性，单文档范围可回滚 | 执行 + 自动门禁 | `uv run mkdocs build --strict` 与 `check_guidelines_consistency.py` |
 
 ### 7.4 Flow Or Architecture Diagram
 
@@ -239,11 +257,11 @@ PR 和 `main` 常规推送快速反馈增量结果；每日 Nightly 在有新合
   negative_control: 实现前用相同样例跑旧入口
   expected_fail: 旧版会带出无关核心名单文件，且改底层不同名模块时词根映射漏掉间接调用方测试
 - id: rv-2
-  behavior: 在远程提交可映射改动的 PR 并合入 main，再分别在无新提交与有新提交状态下触发 Nightly
+  behavior: 在远程提交可映射改动的 PR 并合入 `main`，再分别在无新提交与有新提交状态下触发 Nightly
   reviewer: human
   presentation: rv-2-ci.md
   real_entry: 授权的隔离仓库真实 pull_request、push 到 main 与 schedule/workflow_dispatch
-  expected: PR 与 main 常规推送均只跑关联增量测试（不默认全量）；Nightly 在无新提交时快速跳过，有新提交时运行双库全量并执行成本棘轮。
+  expected: PR 与 `main` 常规推送均只跑关联增量测试（不默认全量）；Nightly 在无新提交时快速跳过，有新提交时运行双库全量并执行成本棘轮。
   mock_boundary: 仅允许隔离测试仓库内的样例测试，使用真实 Git、Actions 事件与双库服务
   tier: R2
   test_layer: e2e
@@ -290,14 +308,18 @@ PR 和 `main` 常规推送快速反馈增量结果；每日 Nightly 在有新合
 
 | 结果 | 审阅入口 | 快速核对 |
 |---|---|---|
-| rv-1 本地 AST 增量 | `just prd review P2-PERF-20261222-233634-incremental-tests-and-ci-rotation.md` | 改底层模块命中直接与间接测试且无固定名单；文档/前端明确跳过 |
-| rv-2 远程增量与 Nightly | 同一审阅页的双库运行链接，交付时回填 | PR/`main` 只跑关联增量；Nightly 无提交跳过、有提交跑双库全量与成本棘轮 |
+| rv-1 本地 AST 增量 | `just prd review P2-PERF-20261222-233634-incremental-tests-and-ci-rotation.md`；证据文件 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-1-local.md` | `just test` 与 `just test-changed` 实际执行集合恰为 alpha（直接）、beta（2 跳）、gamma（3 跳）3 个文件且无 `test_legacy_core_guard.py` 陪跑；失败探针退出码 1；文档/前端输出「无需运行 Python 测试」并跳过 pytest。核对命令：`open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-1-local.md"` |
+| rv-2 远程增量与 Nightly（本地部分已验证，远程双库链接待合并后补验） | `just prd review P2-PERF-20261222-233634-incremental-tests-and-ci-rotation.md`；本地证据 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md`；主演示录屏 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/demo-incremental-tests.mp4`（当前本地阶段，远程 Actions 链接尚未产生，合并后按 Final Reconciliation 补验链接回填） | 本地 `ci-plan` 对 PR/`HEAD^1` 与多提交 push 均 `mode=incremental`；本地 HTTP 桩下 `nightly-check` 同 `head_sha` 输出 `should_run=false`、新 SHA 输出 `true`；真实 GitHub Actions PR/`main`/Nightly 双库运行结果待合并后按 `rv-2-ci.md` 第 3 节核对。打开命令：`open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md"`；录屏打开：`open "tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/demo-incremental-tests.mp4"` |
 
 rv-3 的全局配置未知回退、本地提示与远程全量分支由 verifier 复核，异常才呈递。
 
 ### 9.2 Acceptance Evidence Package（机器证据 · verifier 入口，人默认跳过）
 
-按 rv-3、rv-1、rv-2 顺序在 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/` 汇总逐项原始日志、树标识、双库报告、负控和独立复核结论。当前未执行。
+按 rv-3、rv-1、rv-2 顺序采集（该顺序执行并即时落盘；此处按风险汇总）。证据目录为 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/`：
+
+- rv-3（已实测通过）：`rv-3-unknown-fallback.md`（本地两入口退出码 2、提示 `just test all`、标记不变，CI 计划 `mode=full` 与预算棘轮契约；含旧入口核心名单回退负控）。
+- rv-1（已实测通过）：`rv-1-local.md`（真实 `just test` / `just test-changed` 与 `-rA` 实际执行节点、失败探针、文档/前端跳过、标记与 `check_test_flag.sh`；含旧入口回退核心名单且漏消费者测试负控）。
+- rv-2（部分完成，远程事件验证阻塞）：`rv-2-ci.md` 记录本地 `ci-plan` 与 `nightly-check` 对本地 HTTP REST 桩的真实子进程结果、负控（旧 `Choose test tier` push `tier=full`）与远程 Actions 未执行披露；主演示 `demo-incremental-tests.mp4` 与 `<video>` 内嵌见 `<prd-stem>.evidence-report.md`。机器清单 `evidence.json`、可复现脚本 `scripts/`、中间帧与录屏不进入代码提交（`scripts/` 与 `evidence.json` 被 `.gitignore` 排除，随证据分支分发）。独立 verifier 结论由 runner 的独立 verifier 阶段写入，不在本执行器侧预填。
 
 ### Human-Confirmed (来自 Part A 风险地图)
 
@@ -306,26 +328,26 @@ rv-3 的全局配置未知回退、本地提示与远程全量分支由 verifier
 
 ### Architecture Acceptance
 
-- [ ] 差异采集、AST 反向依赖图与路径分类仅有一份实现，本地与远程共享同一内核，无新增常驻服务或跨 run 轮换状态机。
+- [x] 差异采集、AST 反向依赖图与路径分类仅有一份实现，本地与远程共享同一内核（`classify_change_paths` / `build_ast_dependency_graph`），无新增常驻服务或跨 run 轮换状态机。
 
 ### Dependency Acceptance
 
-- [ ] 仅使用 Python 标准库 `ast` 与现有工具链，不新增第三方依赖，下游自定义测试参数与 `pytest-testmon` 入口继续可用。
+- [x] 仅使用 Python 标准库 `ast` 与现有工具链，不新增第三方依赖，`JUST_LOCAL_TEST_FLAGS` / `JUST_FULL_TEST_FLAGS` 与 `pytest-testmon` 兼容入口继续可用。
 
 ### Behavior Acceptance
 
-- [ ] rv-1 本地经 AST 精准命中直接与间接关联测试、文档/前端免测、失败阻断与提交标记一致。
+- [x] rv-1 本地经 AST 精准命中直接与间接关联测试、文档/前端免测、失败阻断与提交标记一致（证据 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-1-local.md`）。
 - [ ] rv-2 远程 PR 与 `main` 常规推送单次 pytest 仅跑增量，Nightly 按 `head_sha` 无提交跳过、有提交跑双库全量与成本棘轮。
-- [ ] rv-3 未知影响在本地不隐式回退核心名单并提示 `just test all`，在远程当次直接回退常规全量。
+- [x] rv-3 未知影响在本地不隐式回退核心名单并提示 `just test all`，在远程当次直接回退常规全量（本地计划与全量棘轮接线已实测，证据 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-3-unknown-fallback.md`）。
 
 ### Documentation Acceptance
 
-- [ ] 更新测试和工具规范（AST 反向依赖图、本地纯增量与 Nightly 全量口径），核对导航，`uv run mkdocs build --strict` 通过。
+- [x] 更新测试和工具规范（AST 反向依赖图、本地纯增量与 Nightly 全量口径），核对 `mkdocs.yml` 导航无需改动，`uv run mkdocs build --strict` 通过。
 
 ### Validation Acceptance
 
-- [ ] `uv run pytest tests/guards/shared/test_test_tiers.py tests/guards/test_local_core_tier_budget.py` 通过（覆盖 AST 绝对/相对导入、传递闭包、循环依赖、删文件、子目录 `conftest.py`、免测、未知回退与 Nightly 去重判断）。
-- [ ] §7.3 搜索与 §7.6 真实入口均完成，实际执行结果与最终树一致。
+- [x] `uv run pytest tests/guards/shared/test_test_tiers.py tests/guards/test_local_core_tier_budget.py` 通过（覆盖 AST 绝对/相对导入、传递闭包、循环依赖、删文件、子目录 `conftest.py`、免测、未知回退与 Nightly 去重判断）。
+- [ ] §7.3 搜索与 §7.6 真实入口均完成，实际执行结果与最终树一致（§7.3 搜索与 rv-1/rv-3/rv-2 本地部分已完成；rv-2 真实远程 Actions 入口未执行，随验证阻塞保留）。
 
 ### Delivery Readiness
 
@@ -355,3 +377,30 @@ rv-3 的全局配置未知回退、本地提示与远程全量分支由 verifier
 | D-02 | 增量选测机制 | Python 标准库 `ast` 静态 import 反向依赖图 + 专项规则 | 纯词根映射 / CI 维护 testmon 缓存 | 毫秒级无状态，精准命中跨模块间接调用方 |
 | D-03 | 间接回归兜底 | 有新提交才执行的每日 Nightly 双库全量 | 每次 CI 15 秒预算轮换 + 跨 run artifact 状态机 | 复杂度砍掉大半、适配高低频派生项目、空窗恒定 ≤ 24h 且保留成本棘轮 |
 | D-04 | 未知影响处理 | 本地提示 `just test all`、远程当次直接回退常规全量 | 跨 run 手动全量豁免 + 新增缺测硬阻断 | 减少误杀与跨 run 状态核验成本 |
+
+### Final Reconciliation
+
+- Interpretation: 本地纯增量、文档/纯前端/仅导航免测、未知影响本地提示 `just test all` 与远程当次回退全量、Nightly 按 head_sha 去重的设计解读与最终实现一致；新增透明口径为 `--core-tier` 在 `tests/conftest.py` 仅作不合并 `core_set.txt` 的兼容过滤开关保留，以保证下游自定义 `JUST_LOCAL_TEST_FLAGS` 兼容（见 Change Log 第 1 条）。主 PR 本身体量以外的行为未改；`schedule` 与手动全量按 PRD 目标落地。
+- Public behavior and contracts: `just test` / `just test-changed` 共用 `local-plan` 纯增量；未知影响本地退出码 2、不写提交标记；标记前 3 行兼容 `check-test-flag`，第 4 行 `ast-incremental-v1` 策略版本与第 5 行模式由 `just test` 自校验；CI `ci-plan` 输出 `mode=incremental|skip|full`，增量单批次 pytest 指定文件，全量唯一 `check_test_budget.py --enforce-seconds` 步骤；`nightly-check` 写 `GITHUB_OUTPUT` 的 `should_run`，`nightly-precheck` 控制三个重 job。公开命令变更：`test-core-refresh` 与 `test-tier-report` 退役，`JUST_LOCAL_TEST_TARGET` 不再作为本地目标开关，已写入 testing.md 与 tooling.md。
+- Related PRD status: `tasks/pending/` 无其他未完成 PRD（仅本 PRD）；承接归档 `P2-PERF-20261004-235405` 的分层与预算机制，不重复其固定核心名单路径，无上游排期依赖（§8 仍 `Gate type: none`）。归档动作由 runner 独占执行。
+- Requirements and risks: FR-1 已实现并由守卫测试与 rv-1/rv-3 覆盖；FR-2 本地部分已实现并实测，远程部分逻辑已实现且 `ci-plan` 已实测、但真实 Actions 运行未验证；FR-3 的 workflow 与判定逻辑已实现并经本地 HTTP/CLI 验证，真实 Nightly 调度运行未验证。残余风险为静态 import 图外的动态加载回归与首次 Nightly 在合并前无 GitHub 历史记录（后者保守跑全量），以及 rv-2 远程事件未实测。所有本地证据与录屏已按最终选集/入口脚本重跑收集（核心交付文件组合 SHA-256 见各 `rv-*.md` 头部）。
+- Validation blocker: rv-2 要求的真实 GitHub Actions `pull_request`、合入 `main` 后 push 以及 `schedule` / `workflow_dispatch` 双库运行无法由本执行 agent 在本阶段触发——Issue 执行任务规则明确禁止 agent 执行 `git push`、创建 PR 或直接 `git commit`（均由 runner 在验证门禁后统一发布），且 `schedule` 只在默认分支 `main` 合并后触发；按 PRD §7.6 约定采用显式验证阻塞而不伪造远程链接。独立 verifier 与 PR 发布在归档前/后由 runner 流程执行，结果以其正式报告为准。
+- Validation follow-up: 跟踪入口为 Issue `https://github.com/ZataZhang/zata-codes-template/issues/150` 及 runner 发布的关联 Draft PR（PR body 含 `Closes #150`）。补验步骤与命令已写入 `tasks/evidence/P2-PERF-20261222-233634-incremental-tests-and-ci-rotation/rv-2-ci.md` 第 3 节：PR checks 核对增量步骤与 summary；合并后用一个仅改业务模块的后续 PR/push 核对 `main` 增量（本 PR 改 `ci.yml` 属未知影响，预期当次回退 `full`）；在 `main` 手动触发 `gh workflow run ci.yml --ref main -f run_full_suite=true` 验证手动全量与棘轮；并用 `gh run list --workflow ci.yml --event schedule --limit 5 --json databaseId,headSha,conclusion,url` 在后续 24 小时窗口内核对 schedule 无新提交跳过、有新提交跑双库全量与成本棘轮，结果回填本 PRD 勾选与横幅状态。
+
+## Change Log
+
+### AST 选集内核与本地/CI 纯增量落地对齐
+- Type: implementation
+- Before: PRD 按移除 conftest 核心名单并保留 `--core-tier` 在 conftest 选集、workflow 内联 `TEST_TIERS_FRONTEND_PATTERNS` 与 `light` 档位、沿用 `changed --fallback-core` 描述实现，漂移检查把含兼容开关的 conftest 一并搜 `core-tier`。
+- After: 统一选集内核 `classify_change_paths` 落在 `scripts/shared/testing/test_tiers.py`，CLI 提供 `local-plan`、`ci-plan`、`nightly-check`、`policy-version`；默认 just 与 CI 无核心名单并入与 `fallback-core`，`tests/conftest.py` 的旧开关仅作不读 `core_set.txt` 的 AST 兼容过滤；漂移命令改用无管道符的 `rg -e` 并将默认入口与 conftest 兼容开关分行检查；前端默认正则收敛到 `test_tiers.py`；Nightly 去重前移到 `nightly-precheck` job 在 job 级跳过全部重任务；补充 `test_tier_recipes.py`、`tests/guards/README.md`、`test_debt_report.py` 文案与 `docs/dev/evaluation.md` 同步项；修正 rv-2 `behavior` 中 `` `main` `` 反引号使其与 §1 行为表逐字一致；补全 Risk Classification Register。
+- Reason: 在彻底去掉默认核心名单并入的同时满足下游自定义 `JUST_LOCAL_TEST_FLAGS` 继续可用（避免 `--core-tier` 未知参数报错）；实现时发现 Nightly 若只跳过 pytest 步骤仍会消耗构建与数据库服务算力，且裸 `needs` 引用被跳过的 job 会触发隐式 `success()` 陷阱，因此用常跑的 `nightly-precheck` job 在 job 级跳过；PRD 原文 §1 与 §7.6 的 rv-2 expected 因反引号差异导致结构检查器失败；Markdown 表格内未转义管道符会破坏表格列解析，故改用 `rg -e`。
+- Impact: 不改变用户可见的 FR-1/FR-2/FR-3 行为目标与验收标准，仅收敛实现机制说明、文件树与漂移检查命令；守卫测试随契约同步更新，新增局部口径（干净工作区显式跳过、未知本地退出码 2、testmon 快照仅全量后发布）已记录在 §7.1。
+- Review: 执行器实现自检与结构检查器核对，待独立 verifier 与人审复核。
+
+### 执行证据落盘与验证阻塞状态收尾
+- Type: evidence
+- Before: §9 全部未勾选、验收横幅为 `⬜ 未开工`，无 Final Reconciliation，§9.1/§9.2 未回填证据位置。
+- After: 勾选已实测并留证的执行侧条目（Architecture、Dependency、Behavior 的 rv-1/rv-3、Documentation、Validation 守卫命令项），保留 Human-Confirmed 两组空框与未完成的 rv-2 / §7.6 全入口 / Delivery Readiness 条目为未勾选；横幅切换为 `⏸️ 验证阻塞` 并在 §13 增加含 Validation blocker 与 Validation follow-up 的 Final Reconciliation；§9.1/§9.2 回填证据文件路径与主演示录屏入口。
+- Reason: 本地 `just test` / `just test-changed` / `ci-plan` / `nightly-check` 真实入口与负控均已完成并生成证据，但执行规则禁止 agent push 或创建 PR，rv-2 要求的真实 GitHub Actions PR/main/Nightly 事件无法在归档前由 agent 触发；PRD §7.6 与 Machine Contract §8 明确规定此时保留执行侧空框走 `⏸️ 验证阻塞` 归档路径，不得代勾未证项或人属项。
+- Impact: 仅更新验收状态与证据索引，不修改功能范围、oracle 或跳过任何仍缺的远程验证要求；rv-2 补验责任与复现命令完整移交到 Final Reconciliation 与 `rv-2-ci.md`。
+- Review: 执行器按实测结果填写并核对横幅一致性，待独立 verifier 与人工复核；Human-Confirmed 项留给人审。

@@ -62,7 +62,7 @@ AI 代理默认不会设置该变量，因此会被 hook 拦下——这是"指�
 | `shared/test_check_prd_evidence.py` | PRD 证据门禁（`scripts/shared/just/check_prd_evidence.sh`）：证据目录里的静态图必须在证据报告里用 `![](…)` 就地嵌入（`open` 命令不算呈递），失败要点名漏嵌文件；无报告、无图片、录屏均不得误伤 |
 | `shared/test_check_test_budget.py` | 全量档成本棘轮脚本（`scripts/shared/testing/check_test_budget.py`）：条数仅统计、墙钟上限只在 `--enforce-seconds` 时强制、恰好等于上限不算超限、缺报告以退出码 2 终止、判定写入 step summary |
 | `shared/test_ci_local.py` | 本地 CI 预检脚本（`scripts/shared/testing/ci_local.py`）与 `justfile.shared` 的 `ci-local` 入口：按改动筛选前端目录、跳过浏览器单测、在测试缓存前校验 Alembic 单 head、加载 `process_guard.sh` |
-| `shared/test_test_tiers.py` | 本地核心档选集脚本（`scripts/shared/testing/test_tiers.py`）：什么算改动、改动按层映射到哪些测试、补跑预算切分、未计时文件的估算、钉住文件先占预算、refresh 头部记录实际预算 |
+| `shared/test_test_tiers.py` | AST 纯增量选集与按需 Nightly 脚本（`scripts/shared/testing/test_tiers.py`）：绝对/相对 import、传递闭包、循环依赖、删除模块旧路径、子目录 conftest.py、免测与未知回退、语法错误降级、迁移/脚本专项映射、基线缺失回退、Nightly head_sha 去重与 CI 计划输出 |
 | `shared/test_check_schema_conventions.py` | schema convention hook（`hooks/shared/check_schema_conventions.py`）：迁移脚本命名校验、分隔符与 revision 一致性 |
 | `shared/test_duplication_check_utils.py` | duplication-check 共享 git helper（`hooks/shared/duplication_check_utils.py`） |
 | `shared/test_gc_worktree_databases.py` | Worktree 数据库 GC 脚本（`scripts/shared/worktree/gc_worktree_databases.py`） |
@@ -101,8 +101,8 @@ AI 代理默认不会设置该变量，因此会被 hook 拦下——这是"指�
 | `test_prd_skill_checker.py` | PRD 归档 checker 的证据链约束（缺关键值来源/必经边界/fresh-state probe 必须拒收）与证据受众分流（oracle 必填 `reviewer`，`reviewer: human` 必填 `presentation`）；另守护 **PRD 格式的单一来源**（约定文档 `skills/prd/SKILL.md` 的 Machine Contract §2）：契约版本标记必须等于 `skills/prd/scripts/prd_contract.py` 的实现版本，且 checker 必须复用该共享解析而不得自带第二份实现（「契约写一套、实现各写一套」正是本仓库踩过的漂移）。再守护 **归档只代表执行侧交付完成**：归档门禁只数 `Human-Confirmed` 之外的空框，归档时验收状态横幅必须存在、可识别且与 §9 对得上（`🧍 待人工验收` ⟺ 人属组仍有空框，`✅ 已验收` ⟺ 一个不剩，`⬜ 未开工` 不可归档，旧称 `✅ 可归档` 按已验收读）——横幅一漂，已归档却仍待人确认的 PRD 就会从看板里消失。最后锁住随 sync 分发的 hook（`hooks/shared`）、看板与执行锁共用的读取副本（`scripts/shared/just/prd_acceptance.py`）与契约解析三份实现对横幅 / 清单的读法逐例等价——含"哪些空框是执行侧欠的"、横幅三态与勾选进度计数，并对仓库真实 `tasks/` 语料做差分：它们不能互相 import，等价性只有能同时看到三者的模板内部测试守得住。被测对象是模板内部 skill 产物 |
 | `test_realdb_marker_required.py` | 写真实数据库的测试必须打 `realdb` 标记（`docs/ai-standards/testing.md`） |
 | `test_realdb_xdist_manifest.py` | `_REALDB_TEST_FILES` 清单必须与模块级 realdb 标记一致（`docs/ai-standards/testing.md`） |
-| `shared/test_tier_recipes.py` | 五条测试命令的共享入口、参数传递及空选集行为 |
-| `test_local_core_tier_budget.py` | 本地测试分层的配置契约：`tests/core_set.txt` 名单不超串行预算且文件不失踪、`justfile` 的 `--core-tier` 接线、conftest 读取工作区测试计划、CI 全量步骤产出 junit 且成本棘轮步骤带 `--enforce-seconds`、`test-budget.json` 上限自洽（`docs/ai-standards/testing.md`「测试分层与本地核心档」） |
+| `shared/test_tier_recipes.py` | 共享测试命令入口（`test-changed`、`test-budget`、`test-debt`）的参数传递及空选集/未知影响不触发 pytest 全目录行为 |
+| `test_local_core_tier_budget.py` | 纯增量与全量兜底配置契约：默认入口无 `--core-tier`/`fallback-core`、conftest 兼容开关不合并 `core_set.txt`、CI 增量单次 pytest 指定文件、全量步骤产出 junit 且唯一成本棘轮步骤带 `--enforce-seconds`、按需 Nightly cron/head_sha 预检/手动全量与失败告警接线、`test-budget.json` 上限自洽（`docs/ai-standards/testing.md`「本地纯增量与 AST 反向依赖选测」） |
 | `test_shared_database_guard.py` | 共享库外部写者守卫的库名判据（真实本地监听 + 真实 run-state）：库名不同放行、同库与旧格式拦截、`ALLOW_SHARED_DATABASE` 逃生口、项目可选的活跃运行探测钩子缺省不崩溃（`docs/ai-standards/testing.md`「与 dev server 共用数据库」） |
 | `test_runtime_dependency_declaration.py` | 模块级 import 必须由依赖声明覆盖：`src/backend/` 对齐裸 `uv sync`（`[project.dependencies]`），`tests/` 对齐 CI 的 `uv sync --all-extras --all-groups --frozen`（含 `[dependency-groups] dev` 与 extras） |
 | `test_runtime_port_state.py` | `.env.run-state` 主机端口单一来源与 Compose 映射；隔离入口携带真实开发启动器并保留 PORT 断言；Next.js 代理须从 `next.config.ts` 或共享 URL helper 消费 `API_BASE_URL` |

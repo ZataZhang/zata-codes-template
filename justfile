@@ -8,13 +8,12 @@
 
 set allow-duplicate-recipes
 
-# `just test`（local 档）附加的 pytest 参数：`--core-tier` 只跑 tests/core_set.txt
-# 名单 ∪ 改动与映射到的测试 ∪ core 标记，并收窄并行度。必须在 justfile 根部 export：
-# 来自 import 的 justfile.shared 读不到 .env，而 root 的 export 可以穿透到被导入 recipe。
-# 移出本地档 ≠ 关掉不测：交付前跑 `just test all`，CI 每次都跑全量。名单腐烂没有自动
-# 告警，发现 `just test` 超 30s 时执行 `just test-core-refresh` 重算。规则正文见
-# docs/ai-standards/testing.md 的「本地核心档」。
-export JUST_LOCAL_TEST_FLAGS := "--no-header -p no:cacheprovider --core-tier -n4"
+# `just test`（本地增量档）附加的 pytest 参数：默认按 AST 增量选集直接传测试文件，由 justfile.shared
+# 经 test_tiers.py 的 AST 反向依赖图算出关联测试文件后直接传给 pytest，并收窄并行度。
+# 必须在 justfile 根部 export：来自 import 的 justfile.shared 读不到 .env，而 root 的 export
+# 可以穿透到被导入 recipe。下游用 pytest-testmon 时可覆盖此变量（如 "--no-header -n0 --testmon"），
+# 规则正文见 docs/ai-standards/testing.md 的「本地纯增量与 AST 反向依赖选测」。
+export JUST_LOCAL_TEST_FLAGS := "--no-header -p no:cacheprovider -n4"
 
 import 'justfile.shared'
 

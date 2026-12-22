@@ -101,9 +101,9 @@
 
 优先使用仓库现有命令：
 
-- `just test`（本地核心档，见下节）
-- `just test all`（全量，含 slow / real_api / redis）
-- `just test-changed`（只跑与当前改动相关的测试，不设预算）
+- `just test`（本地 AST 纯增量测试，见下节「测试分层与本地纯增量」）
+- `just test all`（本地手动全集 `-m ''`，含 slow / real_api / redis；通过后刷新提交标记）
+- `just test-changed`（只跑与当前工作区改动相关的 AST 增量测试，不写提交标记）
 - `uv run pytest ...`
 
 若 `just test` 的 lint 步骤失败，错误信息会显示该步骤的退出码和最后 200 行输出。
@@ -114,108 +114,129 @@
 - `uv run python -X utf8 hooks/shared/check_guidelines_consistency.py`
 - `uv run mkdocs build`
 
-## 测试分层与本地核心档
+## 测试分层与本地纯增量
 
-本地档与 CI 的分工是**契约**：`just test` 只跑「可负担且与本次改动相关」的子集，全量交
-CI。不要靠反复跑本地档换安全感，也不要在本地补跑全量再推送——跑全量的责任在 CI（见下方
-「CI：PR 轻量档、main 全量档」）。
+本地开发、PR 与 `main` 常规推送共享同一套 Python 测试选集规则：用 Python 标准库 `ast`
+解析 `src/` 与 `tests/`（并含 `scripts/`、`hooks/` 模块索引）的静态 import 反向依赖图，
+从工作区或基线差异出发做传递闭包，取代固定核心名单与词根猜测。日常验证只跑关联增量，
+静态 import 难以捕捉的动态回归由「有提交才跑」的每日 Nightly 双库全量统一兜底（窗口 ≤ 24h）。
 
-实测口径（2026-10-16 采集；本机与 CI 墙钟不可互比，见下）：
+| 运行位置 / 档位 | 入口 / CI 步骤 | Python 测试范围 | 说明 |
+|---|---|---|---|
+| 本地默认增量 | `just test` / `just test-changed` | `not slow and not real_api and not redis` ∩ AST 关联测试 | 单次 pytest 批次，命中文件不设预算截断；`test-changed` 不写提交标记 |
+| CI 增量档 | ci.yml `Run incremental test suite`（`mode == 'incremental'`） | 同上，按 PR `HEAD^1` 或 push `before..after` 计算 | PostgreSQL / MySQL matrix 各自单次启动 pytest，只跑选中文件 |
+| CI 常规全量 | ci.yml `Run full test suite`（`mode == 'full'`） | `not slow and not real_api and not redis` 全集 + JUnit | 未知影响当次回退、按需 Nightly、手动 `run_full_suite=true` 触发，跑后执行成本棘轮 |
+| 明确免测 | `mode == 'skip'` | 不启动 pytest | 本地 `just test` 在 lint 通过后写带原因提交标记；CI 保留文档/前端构建/E2E/冒烟 |
+| 本地手动全集 | `just test all` | `-m ''`（含 slow / real_api / redis） | 本地全量验证入口；未知影响时本地提示执行它，通过后刷新提交标记 |
 
-| 档 | 命令 / 位置 | marker 口径 | 条数 | 本机墙钟 | CI 墙钟 |
-|---|---|---|---|---|---|
-| 本地核心档 | `just test` | `not slow and not real_api and not redis` ∩（名单 ∪ 改动测试 ∪ src 映射补跑 ∪ core 标记） | 约 440–530 | 注入一条改动后含 lint 前置 16.1s，其中 pytest 7.4s；同一棵树第二次命中 warm flag 0.9s | 不跑 |
-| CI PR 轻量档 | ci.yml `Run PR light test suite`（仅 PR 且改动可映射时） | 同本地核心档，但改动按 PR 基线计算、src 映射不设预算 | 随改动而定 | 不跑 | 随改动而定 |
-| CI 非 slow 全量档 | ci.yml `Run local test suite`（push 到 main，或 PR 改动无法映射时） | `not slow and not real_api and not redis` | 约 745 | 40–80s（同一天内随机器状态波动近一倍） | PostgreSQL 23.9s / MySQL 29.5s（回迁前 692 条） |
-| 本地手动全集 | `just test all` | `-m ''`（含 slow / real_api / redis） | 全集 | 高于上一行 | 不跑 |
+**本机与 CI 的墙钟不可互比**：成本棘轮秒数上限只在 CI 强制（见「全量档成本棘轮」）。CI 增量档与
+Nightly 全量档都由真实 PostgreSQL / MySQL 服务矩阵执行，双库全量与棘轮在每日有新提交的 Nightly
+统一兜底，不再要求每次 push 到 `main` 都跑全量。
 
-**本机与 CI 的墙钟不可互比**：同一条全量命令在本机更慢、且随机器状态波动，所以棘轮的
-秒数上限只在 CI 强制（见「全量档成本棘轮」）。写成本上限、做「变慢了没有」的判断时必须在
-同一边比较。`just test all` 与 CI 非 slow 档也**不是同一口径**：前者带 `-m ''`。
+### 本地纯增量与 AST 反向依赖选测
 
-模板自己的套件不大（CI 约半分钟），核心档对模板本身只是把本机的全量反馈压到十几秒；
-这套机制的主要价值在派生项目——套件长到分钟级后，本地反馈才不会随之线性变慢。
+唯一选集内核在 `scripts/shared/testing/test_tiers.py`（`classify_change_paths`），本地
+`just test` / `just test-changed` 调用 `local-plan`，CI `Choose test tier` 调用 `ci-plan`，
+二者只相差「差异从哪里来」：本地汇总工作区相对 `HEAD` 的暂存、未暂存与未跟踪差异；远程 PR
+用合并提交第一父 `HEAD^1`，`main` push 用事件 `before` 到 `HEAD` 的范围（基线对象缺失时先
+`git fetch origin <base>` 补拉，补拉失败判未知影响）。CI 收集使用 `--no-renames`，删除与
+重命名的旧路径都保留。
 
-### 本地档成员由耗时自动决定（这就是「淘汰旧测试」的机制）
+AST 依赖图规则：
 
-`tests/core_set.txt` 是本地档唯一运行时名单，由 `just test-core-refresh` 生成（脚本为随
-sync 分发的 `scripts/shared/testing/test_tiers.py`）。规则：
+1. 扫描 `src/` 与 `tests/`（并含 `scripts/`、`hooks/` 便于脚本被直接 import 时建边），跳过
+   `.venv`、`node_modules`、`__pycache__`、`playwright-e2e`；为每个文件建立规范模块名索引。
+2. 用 `ast` 提取 `Import` 与 `ImportFrom`：`level > 0` 按所在包解析相对导入，记录包 `__init__.py`
+   与 `from pkg import submod` 的子模块目标，建立 `目标模块 -> 导入方文件` 反向邻接表。
+3. 从变更模块名做带 `visited` 集合的 BFS 传递闭包，收集所有可达且现存于磁盘的 `tests/**/test_*.py`。
+   删除的模块不在磁盘上时仍按其历史模块名匹配现有 import 引用，命中仍引用它的测试。
+4. 语法错误的文件不静默吞掉：变更文件语法错误判未知影响；非变更文件在 stderr 打诊断并跳过其边。
 
-1. 采集一次全量本地档耗时（`pytest --durations=0`）。
-2. 显式写 `pytestmark = pytest.mark.core` 的模块（「钉住」）**先入选并先占预算**：不受平均耗时
-   上限约束，但和其余文件共用同一份串行预算。这是给「很贵但每次都必须跑」的主干用例留的人工
-   通道，**不是免费通道**——钉住的合计超出预算时 refresh 当场报错并点名各文件耗时、不写盘。
-3. 余下预算里，单条平均耗时 `<= JUST_CORE_MAX_AVG_SECONDS`（默认 0.5s）的文件按便宜优先取满
-   `JUST_CORE_BUDGET_SECONDS`（默认 16s 串行）。16s 给 `just test` 在 pytest 之前可能跑的
-   `just lint --full` 留出余量——两段共用同一个 30s 预算。
-4. 快到没有计时记录的文件（pytest 只记录 >=5ms 的用例）按零成本入选。
+路径分类口径（按非免测路径逐一判定）：
 
-用例只会随时间变慢，所以这套规则天然让旧测试定期退出本地档——退出只是移出本地循环，CI 全量
-仍然跑它，不存在「关掉不测」。耗时基线（`.test_durations.json`）是刷新那一刻机器速度的快照，
-刷新后用 `just bench-test` 复核；担心机器忙时越线就用 `just test-core-refresh --budget <秒>`
-收紧。`--budget` / `--avg-cap` 只管这一次刷新，守卫 `test_core_set_stays_inside_serial_budget`
-仍按脚本默认值判，所以它们只能收紧；要永久改预算，在项目根 `justfile` 和 CI 统一配置
-`JUST_CORE_BUDGET_SECONDS`。
+- **明确免测 Python**：命中 `TEST_EXCLUDED_SUFFIX_PATTERN` 的文档/图片等后缀、`mkdocs.yml`
+  经基线对比确认仅改已有顶层 `nav`（别名、缺 nav、重复 nav 或插件配置变化不算）、命中前端专项正则
+  （`TEST_TIERS_FRONTEND_PATTERNS` 未设置时使用脚本内置模板默认范围，本地与 CI 一致）。
+  仅当**全部**原始改动路径都明确免测（或差异为空）时返回 `skip`；免测路径与可映射路径混合时走增量。
+- **可映射增量**：`tests/**/test_*.py` 直接入选；`src/` 与测试辅助 `.py` 走 AST 传递闭包；
+  子目录 `tests/<subpkg>/conftest.py` 纳入该子目录（含嵌套）全部测试；`alembic/`、`alembic.ini`
+  映射迁移相关守卫测试；`hooks/`、`scripts/` 取 AST 关联测试与按脚本词干匹配的守卫测试并集。
+  只要任一非免测路径未映射到测试，整个计划判未知，不做部分增量放行。
+- **未知影响（返回 `full`）**：全局配置 `tests/conftest.py`（含根 `conftest.py`）、`pytest.ini`、
+  `pyproject.toml`、`uv.lock`、`.pre-commit-config.yaml`、`.github/workflows/`；基线缺失/补拉或解析失败；
+  变更文件语法错误；无映射命中的非免测路径（含完全无测试调用方的新模块）；以及非 `skip` 但选中测试集为空的兜底。
 
-名单腐烂没有自动告警：守卫只对基线里**上次刷新时**记录的耗时求和，`just bench-test` 只能在本机
-手动量。发现 `just test` 超 30s、或用例明显变慢时执行 `just test-core-refresh`，生成物
-（`tests/core_set.txt`、`.test_durations.json`）需一并提交。
+本地行为细则：
 
-### 本地档还会并上改动相关的测试
+- `just test` 增量命中时只做一次 pytest 调用，显式传入全部选中的测试文件路径与
+  `-m "not slow and not real_api and not redis"`，绝不把空参数交给 pytest（意外收集 0 条以退出码 5 失败处理）。
+- `just test` 明确免测时跳过 pytest、打印免测原因，在 lint 通过后写入带原因的提交标记。
+- `just test` 或 `just test-changed` 遇到未知影响时，不隐式回退固定核心名单、不写入/刷新提交标记，
+  打印未覆盖原因并提示运行 `just test all`，以退出码 **2** 结束。`just test all` 全量通过后正常刷新标记。
+- `just test-changed` 与 `just test` 共用同一次选集结果（无预算截断），免测时打印原因退出 0 且不写标记。
 
-本地档 = 名单 ∪ 工作区**改动/新增的测试** ∪ **改动 `src/` 映射到的测试** ∪ core 标记。后两项
-由 `working_tree_test_plan` 一次算出，`tests/conftest.py` 直接加载脚本取结果——「什么算改动」
-只有一份实现。
+### 提交门禁与本地标记语义
 
-- 改动 `src/backend/<layer>/...` 时，按层映射到 `tests/` 下的相关目录，再按文件名词根匹配
-  （`tests/backend`、`tests/infrastructure` 等不存在的目录会被跳过）。映射项有补跑预算
-  （`JUST_MAPPED_BUDGET_SECONDS`，默认 10s 串行），便宜优先；超出的**点名而不静默丢弃**，
-  结尾提示用 `just test-changed`（不设预算、不写提交标记）验掉，或临时抬高预算。
-- 改到 `tests/conftest.py`、`pytest.ini`、`pyproject.toml`、`uv.lock`、
-  `.pre-commit-config.yaml`、`src/backend/shared/`、`tests/fixtures/` 时影响面无法收窄，任何
-  子集都给不出可信信号，结尾提示收尾跑 `just test all`。这与上一条互不短路。
-- 过滤放在 `pytest_ignore_collect`，未入选模块连 import 都不做：每个 xdist worker 都要 import
-  一次 app 与 conftest，固定开销本身很贵，所以本地档默认并行度收窄到 `-n4`。
+`check-test-flag` 校验 `.last_tested_commit` 的前三行（分支、HEAD、test 有效 tree），与旧版一致；
+`just test` 自身额外校验第 4 行选集策略版本（当前 `ast-incremental-v1`）和第 5 行模式：
 
-代价说清楚：**改了贵测试文件时 `just test` 会变慢**——这不是 bug。
+- 同树快路径要求分支、HEAD、有效 test tree 与策略版本全部匹配；旧核心档写入的无版本标记不会误命中新入口。
+- 测试标记命中时跳过 pytest；`.last_linted_commit` 命中时跳过 lint 前置。本地 pytest 默认 `-q`，
+  设了 `CI` 环境变量时 `-v` 且禁用两条快路径。`just test all` 全量通过后同样刷新标记与策略版本。
+- 提交标记表示「本地关联增量测试（或 `just test all` 全量）已通过 / 明确免测已确认」，不再代表固定核心名单绿。
+- testmon 预热快照（`testmon_seed.py publish`）只在 `just test all` 全量成功后发布，避免增量局部结果污染全量快照。
 
-### 提交门禁的语义
+守卫分工：`tests/guards/test_local_core_tier_budget.py` 守护 justfile、conftest、CI workflow 与
+成本棘轮接线及 `test-budget.json` 上限自洽；`tests/guards/shared/test_test_tiers.py` 覆盖 AST 导入解析、
+闭包/循环/删除/子目录 conftest 行为、免测/未知分类、基线补拉失败回退与 Nightly 去重；
+`tests/guards/shared/test_tier_recipes.py` 守护共享 recipe 参数与空选集行为。
 
-`check-test-flag` 校验的是 `.last_tested_commit`，因此它现在保证的是「**本地核心档绿**」，不是
-「全套绿」。这靠三处兜住：
+### CI：PR 与 main 常规推送纯增量
 
-- CI 在 PR 上跑轻量档、在 main 上跑非 slow 全量档（`real_api` 与 `redis` 留给 `just test real` /
-  手工口径），见下一小节。
-- 守卫测试：`tests/guards/test_local_core_tier_budget.py` 钉住名单不超预算、文件不失踪、
-  `justfile` 的 `--core-tier` 接线没被删、conftest 仍读取工作区测试计划、CI 全量步骤产出 junit、
-  CI 的成本棘轮步骤存在且带 `--enforce-seconds`、上限配置自洽；选集与预算切分的**行为**由
-  `tests/guards/shared/test_test_tiers.py` 覆盖，棘轮判定由
-  `tests/guards/shared/test_check_test_budget.py` 覆盖。
-- 合并前**不要求**本地再跑一遍全量：改动无法映射到测试时，PR 的 CI 会自己跑全量档；其余
-  情况由 main 上的全量档兜底。改动跨层契约或数据库迁移时，若想在合并前就拿到全量信号，再手动
-  跑 `just test all`。
+- `Choose test tier` 步骤只运行 `test_tiers.py ci-plan`（不在 workflow 里复制路径正则或选集逻辑）。
+  它输出 `mode=incremental|skip|full` 到 `$GITHUB_OUTPUT`，写测试路径清单文件，并把选中文件
+  与命中原因（直接改动的测试 / AST 直接依赖 / AST 间接依赖 N 跳 / 子目录 conftest / 专项规则）或
+  跳过原因、未知回退原因写入 `$GITHUB_STEP_SUMMARY` 与日志。
+- `mode == 'incremental'`：matrix（PostgreSQL / MySQL）各自读取清单数组，非空校验后
+  单次执行 `uv run pytest "${selected_tests[@]}" -v -m "not slow and not real_api and not redis"`。
+- `mode == 'skip'`：跳过增量与全量 pytest 步骤，仍运行 lint / pre-commit、Alembic 迁移、MkDocs 严格构建、
+  模板发布包构建冒烟、前端构建与 Playwright no-auth 浏览器测试。前端专项检查因此独立保留，纯前端 PR
+  不再需要陪跑 Python 测试。
+- `mode == 'full'`：当次运行常规全量 `Run full test suite`（产出 JUnit 并运行 `check_test_budget.py
+  --enforce-seconds`）。未知影响不会导致 CI 失败，而是当次跑全量。
+- `main` 推送（增量或全量）失败继续触发 `report-main-failure` 自动创建或追加「main CI 失败」Issue；
+  按需 Nightly 与手动 `workflow_dispatch` 失败也走同一告警 job。PR 失败在 PR checks 中直接可见。
 
-### CI：PR 轻量档、main 全量档
+### 按需 Nightly 双库全量与手动全量
 
-PR 上反复跑全量会把每次小改动的反馈拉到分钟级，打断心流；所以 PR 只验与改动相关的测试，
-全量放到合入 main 之后：
+- `.github/workflows/ci.yml` 声明 `schedule`（`0 19 * * *` UTC，北京时间次日 03:00）与
+  `workflow_dispatch` 布尔输入 `run_full_suite`（默认 `true`）。
+- `nightly-precheck` job 在每次运行最前面执行（仅标准库 `urllib` REST 查询，不依赖 `gh`，job
+  `permissions` 声明 `actions: read`）：仅当事件为 `schedule` 时，查询同一 workflow（`ci.yml`）在
+  默认分支上最近一次 `event=schedule`、`status=success` 运行的 `head_sha`，与当前 `github.sha` 比较：
+  - **相同**：输出 `should_run=false`，`frontend-build`、`validate-template`、`e2e` 三个重 job 因 job 级
+    `if` 全部跳过（不装依赖、不起数据库服务、不跑测试与构建），快速结束并在 summary 注明无新提交。
+  - **不同 / 无历史 / API 失败**：保守输出 `should_run=true`，重 job 正常运行；`ci-plan` 识别到
+    `schedule` 事件后给出 `mode=full`，执行双库常规全量、JUnit 产出与成本棘轮。
+  - 非 `schedule` 事件：`nightly-precheck` 不发网络请求直接输出 `should_run=true`（避免下游 job
+    因 `needs` 被跳过而触发 `success()` 短路陷阱）。
+- 手动 `workflow_dispatch` 默认 `run_full_suite=true`：`ci-plan` 直接给 `mode=full`，跳过 `head_sha`
+  判断强制执行双库常规全量与成本棘轮；手动指定 `run_full_suite=false` 时按 `HEAD^1` 差异走常规分类。
+- 静态 import 图看不到的极少数动态反射 / 字符串加载回归，最迟在下一次有新提交的 Nightly 全量暴露；
+  首次 Nightly 或历史记录缺失时会保守跑全量，不留空窗。
 
-- `Choose test tier` 步骤调用 `test_tiers.py ci-tier`，以 `TEST_TIERS_BASE_REF=HEAD^1`（PR
-  合并提交的第一父提交，即目标分支）为基线收集改动。排除文档和图片后，`src/backend/` 或
-  `tests/` 下的非全局 Python 文件可走轻量档。justfile、依赖锁、脚本、迁移、workflow 等
-  无法映射或影响全局的改动仍走全量档。CI 保留删除记录，本地选测只选现存文件。
-- 根目录 `mkdocs.yml` 仅修改已有的顶层 `nav` 列表时，可单独或与上述轻量改动一起走轻量档。
-  各档都运行 `uv run mkdocs build --strict`。插件、主题、扩展等配置变化，新增或删除配置文件，
-  以及无法可靠比较的情况（基线缺失、YAML 解析失败、别名、重复导航键）均回退全量档。
-- 纯前端 PR 走 `frontend` 专项档。公开站的 app、components、hooks、i18n、lib 和管理端 src 下的
-  TS、TSX、CSS，两端的中英文词典，以及免登录 Playwright 用例（不含独立 OIDC 项目）可与文档和纯导航改动一起提交。
-  沿用两个数据库的 Python 核心档、两端构建和免登录浏览器测试。混入后端、锁文件、构建配置或其他未覆盖路径就回退全量。
-- 轻量档复用本地核心档的 `--core-tier` 选择，但把 `JUST_MAPPED_BUDGET_SECONDS` 放开，映射到的
-  测试全部跑。成本棘轮只对全量档的 junit 生效，轻量档跳过。
-- push 到 main 一律跑全量档。main 失败时 `report-main-failure` job 开一个「main CI 失败」Issue
-  （已有未关闭的则追加评论）。看到它就修复或 revert 引入问题的 PR，不要在红的 main 上继续叠改动。
-- 代价：只在 main 上暴露的回归会晚一步被发现。这是用合并后的偶发红灯换每个 PR 的等待时间；
-  main 红灯必须当天处理，否则这笔交换不成立。
+### 旧核心名单退役与下游兼容
+
+- 默认选测**不再读取** `tests/core_set.txt` 或 `.test_durations.json`，`test-core-refresh` 与
+  `test-tier-report` 共享命令已退役。仓库中保留的 `tests/core_set.txt` / `.test_durations.json`
+  文件仅作 `just test-debt` 参考输入与 `just copy` 现有拷贝兼容，不再决定任何测试是否被执行。
+- `tests/conftest.py` 保留 `--core-tier` 选项名作为**兼容过滤开关**：仅当项目自定义
+  `JUST_LOCAL_TEST_FLAGS` 仍显式带 `--core-tier` 时，按同一份 `build_local_plan()` 的 AST 增量
+  集合做收集前过滤（不并入名单、不并入 core 标记；未知影响退化为全量收集）。默认 `just test`
+  不经过该开关，而是直接传显式文件路径。
+- 下游使用 `pytest-testmon` 时可继续自定义 `JUST_LOCAL_TEST_FLAGS`（例如 `"--no-header -n0 --testmon"`，
+  避免 `-p no:cacheprovider` 触发 testmon 读取 cache `lf` 选项失败）与 `JUST_FULL_TEST_FLAGS`
+  （例如 `"--no-testmon"` 或 `-n0`）。
 
 ### 全量档成本棘轮
 
@@ -223,7 +244,7 @@ PR 上反复跑全量会把每次小改动的反馈拉到分钟级，打断心�
 所以总成本也要一道上限，否则「积累」只是从每次提交挪到每次 PR。
 
 - 用例条数（含跳过）只作统计，不参与判定。CI 显式传入 `--enforce-seconds`，仅在整档墙钟耗时超过 `test-budget.json` 的 `ceilings.seconds` 时触发预算失败。本地默认只出报告。测试失败仍由 pytest 阻断。CI 摘要展示相对最近一次可用主干全量基线的条数变化，仅主干推送成功通过预算检查后更新缓存。缓存缺失时只显示总数。全量档口径为
-  `pytest tests/ -m "not slow and not real_api and not redis"`，即 CI 的 `Run local test suite`，
+  `pytest tests/ -m "not slow and not real_api and not redis"`，即 CI 的 `Run full test suite`，
   **不是** `just test all`。CI 有 PostgreSQL / MySQL 两个 matrix job，共用同一份上限，按较慢的
   一侧校准。
 - CI 在全量档步骤产出 junit，随后由 `scripts/shared/testing/check_test_budget.py` 比对并**超限即红**，
@@ -235,7 +256,7 @@ PR 上反复跑全量会把每次小改动的反馈拉到分钟级，打断心�
 ### 测试瘦身
 
 1. **定位成本。** 对照本轮新增或改动的用例，运行 `just test-debt` 查看重复代码块和耗时基线。
-   CI 全量步骤 `Run local test suite` 的 `--durations=10` 列出本次运行最慢的准备、执行和清理阶段。
+   CI 全量步骤 `Run full test suite` 的 `--durations=10` 列出本次运行最慢的准备、执行和清理阶段。
 2. **先瘦身。** 同一对象的前后状态可串成一次流程，保留每个回归断言。反复建仓或启动服务时，优先复用
    耗时的准备工作，保持用例间状态隔离。删除用例前确认其保护的行为已下线或仍由等价检查覆盖。
 3. **按原预算复核。** 比较改动前后的收集条数及同口径实测耗时，在两个数据库的全量 CI 中分别核对耗时上限。
@@ -244,21 +265,22 @@ PR 上反复跑全量会把每次小改动的反馈拉到分钟级，打断心�
 
 ### 派生项目如何接入
 
-随 `just sync-template` 分发的（上游所有）：`justfile.shared` 中的五条测试分层命令、`scripts/shared/testing/*`（选集、棘轮、瘦身证据）、
-`tests/guards/shared/test_test_tiers.py`、`test_check_test_budget.py` 和 `test_tier_recipes.py`。**项目只应通过
-下面这些项目自有的入口定制，直接改共享脚本会在下次 sync 被覆盖：**
+随 `just sync-template` 分发的（上游所有）：`justfile.shared` 中的测试命令与 `test` 配方、
+`scripts/shared/testing/*`（AST 选集、棘轮、瘦身证据）、`tests/guards/shared/test_test_tiers.py`、
+`test_check_test_budget.py` 和 `test_tier_recipes.py`。**项目只应通过下面这些项目自有的入口定制，
+直接改共享脚本会在下次 sync 被覆盖：**
 
 | 项目自有项 | 作用 |
 |---|---|
-| CI 判断档位时的 `TEST_TIERS_FRONTEND_PATTERNS` | 每行一个 Python 正则，匹配完整仓库相对路径。先为 `frontend` 接入实际检查，再声明覆盖路径。未设置时仍只输出原有两档，无效正则回退全量 |
-| 根 `justfile` 的 `export JUST_LOCAL_TEST_FLAGS := "... --core-tier -n4"` | 把核心档接到 `just test`，移除旧版同名命令以使用共享实现 |
-| `tests/conftest.py` 的 `--core-tier` 选项、`pytest_ignore_collect`、终端汇总与守卫 | 按模板 conftest 对照合并 |
-| `pytest.ini` 的 `core` marker | 注册「钉住」标记 |
-| `tests/core_set.txt`、`.test_durations.json`、`test-budget.json` | 按项目自己的实测由 `just test-core-refresh` 生成，上限按项目 CI 口径校准 |
-| `.github/workflows/ci.yml` 的 junit 产出与棘轮步骤；根 `.gitignore` 的 `.test-budget-junit.xml` | CI 兜底 |
+| `TEST_TIERS_FRONTEND_PATTERNS`（环境变量，可选） | 每行一个 Python 正则，匹配完整仓库相对路径；未设置时默认使用 `test_tiers.py` 中的模板前端覆盖范围，本地与 CI 共用。无效正则保守回退全量 |
+| 根 `justfile` 的 `export JUST_LOCAL_TEST_FLAGS` | 本地增量 pytest 附加参数，模板默认 `--no-header -p no:cacheprovider -n4`（不含 `--core-tier`） |
+| `tests/conftest.py` 的兼容开关 `--core-tier` 与 `pytest_ignore_collect` | 仅下游旧自定义 flags 显式传入时按 AST 计划过滤收集；默认入口不依赖它 |
+| `test-budget.json` | 全量档 `seconds` 上限按项目 CI 实测口径校准 |
+| `.github/workflows/ci.yml` 的 `ci-plan`、增量/全量步骤、`nightly-precheck` 与棘轮步骤 | 若项目迁移自旧 workflow，按本页「CI：PR 与 main 常规推送纯增量」与「按需 Nightly」整段对齐，不要在 YAML 里另写路径映射 |
 
-`LAYER_TEST_DIRS` 等映射常量写在共享脚本里，目录不存在时会被自动跳过；项目的层目录布局与
-模板不同时，应在上游修脚本，而不是在项目里改。
+旧派生项目升级本版本时：移除根 `justfile` 中 `JUST_LOCAL_TEST_FLAGS` 里的 `--core-tier`，删除本地
+覆盖的 `test-changed` / `test` 旧实现以使用 `justfile.shared`，并将 conftest 与 CI workflow 对照同步。
+AST 反向依赖图按 import 关系匹配测试文件，不依赖固定的层目录名或文件名相同词根。
 
 ## 真实数据库测试（realdb）
 
@@ -493,13 +515,13 @@ tests/playwright-e2e/test-results/2026-07-02T11-31-08/
 
 HTML 报告仍固定在 `tests/playwright-e2e/playwright-report/`，可用 `just e2e-report` 打开。
 
-`just test`（local 档）会先读 `.last_tested_commit` 与 `.last_linted_commit` 两个本地通过标记：test 标记命中时直接跳过 pytest，lint 标记命中时跳过 lint 前置。当 `just test` 真正运行测试并通过后，会同时刷新 test 与 full lint 标记，避免刚跑完 `just test` 后再次执行完整 full lint。本地调用默认使用 `pytest -q` 以压低启动/格式化开销，CI 环境（`CI` 非空）下回退到 `-v` 以保留每条用例的结果输出。CI 环境同时禁用这两条快路径，强制走完整 lint + pytest，避免跨 job/host 的 flag 文件泄漏掩盖回归。提交门禁仍会检查 `just test` 标记。根 `justfile` 默认把 `JUST_LOCAL_TEST_FLAGS` 设为带 `--core-tier`，因此本地 `just test` 跑的是核心档而不是全量（见「测试分层与本地核心档」）。
+`just test`（本地档）会先读 `.last_tested_commit` 与 `.last_linted_commit` 两个本地通过标记：test 标记（含第 4 行策略版本）命中时直接跳过 pytest，lint 标记命中时跳过 lint 前置。当 `just test` 增量测试通过或明确免测跳过且 lint 通过后，会同时刷新 test 与 full lint 标记。本地调用默认使用 `pytest -q`，设置 `CI` 环境变量时回退 `-v` 并禁用两条快路径。提交门禁 `check-test-flag` 仍校验标记的分支、HEAD 与有效 tree（见「提交门禁与本地标记语义」）。本地默认运行 AST 纯增量测试，不再使用固定核心名单（见「测试分层与本地纯增量」）。
 
 交付前建议：
 
 - 日常迭代先跑 `just lint`，确认 staged 变更与真实 pre-commit hook 一致。
 - 涉及复用边界、架构、AI 规范入口或重复风险时补跑 `just lint --reuse`。
-- 普通本地交付运行 `just test` 和相关专项验证。文档受影响时运行 `uv run mkdocs build --strict`。PRD 归档、合并前或明确需要完整仓库检查时运行 `just lint --repo`。`just test` 只覆盖本地核心档，全量交给 CI（PR 改动无法映射到测试时自动跑全量，main 上始终全量，见「CI：PR 轻量档、main 全量档」）；改动跨层契约或数据库迁移、想在合并前就拿到全量信号时，再手动跑 `just test all`。
+- 普通本地交付运行 `just test` 和相关专项验证（文档、纯前端、仅导航改动本地自动免测 Python 测试）。文档受影响时运行 `uv run mkdocs build --strict`。PRD 归档、合并前或明确需要完整仓库检查时运行 `just lint --repo`。本地或 PR 上 `just test` 只跑 AST 关联增量；未知影响在本地会提示 `just test all`、在远程当次自动回退全量，日常双库全量与成本棘轮由有新提交的每日 Nightly 兜底（见「测试分层与本地纯增量」）。
 
 ## AI 实现后的验证证据
 
