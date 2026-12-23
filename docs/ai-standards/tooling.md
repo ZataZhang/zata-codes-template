@@ -59,7 +59,7 @@ testmon 2.2 的 `TestmonData._init_for_local_run` 和 `fetch_or_create_environme
 | `just worktree <branch>` | 仅能从 Git primary worktree 创建；自动分配端口；`.env.local` 声明了 PostgreSQL/MySQL `DATABASE_URL` 时创建专用空库并执行迁移（否则跳过），开发与 E2E 共用该 Worktree 的数据库；CI/AI/非交互环境默认跳过子 shell（也可显式传 `enter_shell=false`）；没有 `just` 时按[PR 交付指南](../guides/ai-pr.md)使用 `git worktree add` |
 | `just worktree -o <worktree-name>` | 打开已有 worktree；名称接受分支全名、分支最后一段、PRD slug、PRD 文件名（可带 `.md`）与 `tasks/pending/....md` 路径，歧义时报错列候选、未命中时列可用 worktree |
 | `just worktree --prune [--dry-run\|--yes\|--force] [--base <branch>]` | 清理已并入 base 的分支及 worktree，也清理提交可从远端跟踪引用到达的本地别名；默认列计划并确认一次，gone 且无远端副本的独有提交需 `--force` |
-| `just test` | 本地 AST 纯增量测试：按工作区差异经反向 import 依赖图选关联测试，单次 pytest 执行；文档/纯前端/仅导航免测，未知影响提示 `just test all`（退出码 2，不写标记） |
+| `just test` | 默认本地 AST 纯增量测试（派生项目可用 `JUST_LOCAL_TEST_MODULE` 选择[本地快速档](testing.md)）：按工作区差异经反向 import 依赖图选关联测试，单次 pytest 执行；文档/纯前端/仅导航免测，未知影响运行本地守卫，无守卫时提示 `just test all` 并退出 2 |
 | `just ci-local [--all-frontends] [--base-ref <ref>]` | 运行本地 CI 预检（对齐 `.github/workflows/ci.yml` 的 `uv lock --check`、Alembic 单 head、后端 1000 行硬限制、i18n 文案 key 校验，以及按改动筛选的前端 `typecheck` / 非浏览器 `test` / `build`）；也是 `.kedacode.toml` 提交前默认门禁之一 |
 | `just test all` | 全量测试（`-m ''`，含 slow / real_api / redis） |
 | `just test-changed` | 与 `just test` 同一 AST 选集内核跑关联测试（不写提交标记）；免测跳过退出 0，未知影响提示 `just test all`（退出码 2） |

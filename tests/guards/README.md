@@ -62,7 +62,8 @@ AI 代理默认不会设置该变量，因此会被 hook 拦下——这是"指�
 | `shared/test_check_prd_evidence.py` | PRD 证据门禁（`scripts/shared/just/check_prd_evidence.sh`）：证据目录里的静态图必须在证据报告里用 `![](…)` 就地嵌入（`open` 命令不算呈递），失败要点名漏嵌文件；无报告、无图片、录屏均不得误伤 |
 | `shared/test_check_test_budget.py` | 全量档成本棘轮脚本（`scripts/shared/testing/check_test_budget.py`）：条数仅统计、墙钟上限只在 `--enforce-seconds` 时强制、恰好等于上限不算超限、缺报告以退出码 2 终止、判定写入 step summary，增量仅读全量基线并报告比例与耗时 |
 | `shared/test_ci_local.py` | 本地 CI 预检脚本（`scripts/shared/testing/ci_local.py`）与 `justfile.shared` 的 `ci-local` 入口：按改动筛选前端目录、跳过浏览器单测、在测试缓存前校验 Alembic 单 head、加载 `process_guard.sh` |
-| `shared/test_test_tiers.py` | AST 纯增量选集与按需 Nightly 脚本（`scripts/shared/testing/test_tiers.py`）：绝对/相对 import、传递闭包、循环依赖、删除模块旧路径、子目录 conftest.py、免测与未知回退、语法错误降级、迁移/脚本专项映射、基线缺失回退、Nightly head_sha 去重与 CI 计划输出 |
+| `shared/test_local_core.py` | 项目快速档的名单校验、改动测试合并与错误处理 |
+| `shared/test_test_tiers.py` | AST 纯增量选集与按需 Nightly 脚本（`scripts/shared/testing/test_tiers.py`）：绝对/相对 import、纯类型导入与运行时分支、传递闭包、循环依赖、删除模块旧路径、子目录 conftest.py、免测与未知回退、语法错误降级、迁移/脚本专项映射、基线缺失回退、Nightly head_sha 去重与 CI 计划输出 |
 | `shared/test_check_schema_conventions.py` | schema convention hook（`hooks/shared/check_schema_conventions.py`）：迁移脚本命名校验、分隔符与 revision 一致性 |
 | `shared/test_duplication_check_utils.py` | duplication-check 共享 git helper（`hooks/shared/duplication_check_utils.py`） |
 | `shared/test_gc_worktree_databases.py` | Worktree 数据库 GC 脚本（`scripts/shared/worktree/gc_worktree_databases.py`） |

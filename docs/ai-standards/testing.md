@@ -133,6 +133,20 @@
 Nightly 全量档都由真实 PostgreSQL / MySQL 服务矩阵执行，双库全量与棘轮在每日有新提交的 Nightly
 统一兜底，不再要求每次 push 到 `main` 都跑全量。
 
+### 派生项目的本地快速档
+
+模板默认沿用 AST 选测。需要缩短本地提交等待的派生项目可在项目 `justfile` 中导出
+`JUST_LOCAL_TEST_MODULE`（Python 模块名）。仅在未设置 `CI` 的 `just test` 本地档调用
+`python -m <模块名> --list`，标准输出每行一个测试文件，诊断写入标准错误。选测失败或空清单
+不能写入通过标记。共享命令继续负责 lint、超时、pytest 与标记校验，标记绑定模块名及清单摘要。
+
+共享实现 `scripts.shared.testing.local_core` 读取项目维护的 `tests/core_set.txt`，合并工作区内
+仍存在的新增或改动的 `tests/**/test_*.py`。名单为空、路径无效或无法取得 Git 差异时退出。
+只改源码时仍执行核心名单。使用前需核对项目核心用例并保留远程增量和全量兜底。
+
+快速档可能漏掉间接调用方。需要本地扩大验证范围时使用 `just test-changed` 或 `just test all`。
+PR、主干、Nightly、手动全量和 `just test real` 不使用项目快速档。
+
 ### 本地纯增量与 AST 反向依赖选测
 
 唯一选集内核在 `scripts/shared/testing/test_tiers.py`（`classify_change_paths`），本地
@@ -150,6 +164,9 @@ AST 依赖图规则：
    与 `from pkg import submod` 的子模块目标，建立 `目标模块 -> 导入方文件` 反向邻接表。
    对于 `src/pkg/leaf.py`，`pkg.leaf` 和 `src.pkg.leaf` 在删除前后都指向同一模块。
    仅为测试目录内唯一且不与标准库或顶层包冲突的模块建立裸名别名，避免把 `import types` 关联到业务包中的 `types.py`。
+   仅在模块顶层连续导入区确认 `from typing import TYPE_CHECKING` 后，忽略紧随该导入区的
+   `if TYPE_CHECKING:` 正分支中的直接导入。保留 `else`、函数内延迟导入以及绑定不明确的路径。
+   如果变更源码只剩类型引用且没有可映射的测试，仍按未知影响兜底。
 3. 从变更模块名做带 `visited` 集合的 BFS 传递闭包，收集所有可达且现存于磁盘的 `tests/**/test_*.py`。
    删除的模块不在磁盘上时仍按其历史模块名匹配现有 import 引用，命中仍引用它的测试。
 4. 语法错误的文件不静默吞掉：变更文件语法错误判未知影响；非变更文件在 stderr 打诊断并跳过其边。
@@ -185,7 +202,7 @@ AST 依赖图规则：
 ### 提交门禁与本地标记语义
 
 `check-test-flag` 校验 `.last_tested_commit` 的前三行（分支、HEAD、test 有效 tree），与旧版一致；
-`just test` 自身额外校验第 4 行选集策略版本（当前 `ast-incremental-v2`）。第 5 行记录本次运行模式
+`just test` 自身额外校验第 4 行选集策略版本（当前 `ast-incremental-v3`）。第 5 行记录本次运行模式
 （`incremental` / `skip` / `guards-fallback` / `full` / `real`），供人工核对，不参与同树快路径判定：
 
 - 同树快路径要求分支、HEAD、有效 test tree 与策略版本全部匹配；旧核心档写入的无版本标记不会误命中新入口。
