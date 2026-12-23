@@ -113,15 +113,57 @@ def test_ci_incremental_and_full_steps_and_single_budget_ratchet() -> None:
     assert "test_tiers.py ci-plan" in choose_step["run"]
     assert choose_step["env"]["CI_EVENT_NAME"] == "${{ github.event_name }}"
 
+    assert '--junit-xml="$RUNNER_TEMP/ci-incremental.xml"' in incremental_run
+    restore = _step_with_name(steps, "Restore main test count")
+    assert "incremental" in restore["if"] and "full" in restore["if"]
+    assert "matrix.database" in restore["with"]["restore-keys"]
+    report = _step_with_name(steps, "Report incremental test results")
+    assert "steps.test_tier.outputs.mode == 'incremental'" in report["if"]
+    assert "!cancelled()" in report["if"]
+    assert report["continue-on-error"] is True
+    assert report["env"]["TEST_COUNT_CACHE"] == restore["with"]["path"]
+    assert "ci-incremental.xml" in report["run"]
+    assert "--incremental-plan" in report["run"] and "--enforce-seconds" not in report["run"]
+    assert steps.index(restore) < steps.index(incremental_step) < steps.index(report)
+    assert "mode == 'full'" in _step_with_name(steps, "Save main test count")["if"]
+
     budget_steps = [
         step
         for step in steps
         if "scripts/shared/testing/check_test_budget.py" in str(step.get("run", ""))
+        and step != report
     ]
     assert len(budget_steps) == 1, f"全量成本棘轮步骤必须恰好一个，实际 {len(budget_steps)} 个"
     assert "--enforce-seconds" in budget_steps[0]["run"]
     assert budget_steps[0]["if"] == "steps.test_tier.outputs.mode == 'full'"
     assert any("pytest tests/ -v" in command for command in run_commands)
+
+
+def test_ci_database_matrix_starts_only_the_selected_service() -> None:
+    """两个矩阵任务各自启动一个服务，迁移和两档测试使用同一个连接。"""
+    job = _ci_workflow()["jobs"]["validate-template"]
+    entries = job["strategy"]["matrix"]["include"]
+    assert len(entries) == 2
+    urls = {entry["database"]: entry["database_url"] for entry in entries}
+    assert set(urls) == {"PostgreSQL", "MySQL"}
+    assert set(job["services"]) == {"postgres", "mysql"}
+    for database, service, dialect in (
+        ("PostgreSQL", "postgres", "postgresql+psycopg2"),
+        ("MySQL", "mysql", "mysql+pymysql"),
+    ):
+        assert urls[database].startswith(f"{dialect}://")
+        image = job["services"][service]["image"]
+        assert image.startswith("${{ matrix.database == '" + database + "' && '" + service + ":")
+        assert image.endswith("' || '' }}")
+    for step_name in (
+        "Apply database migrations",
+        "Run incremental test suite",
+        "Run full test suite",
+    ):
+        assert (
+            _step_with_name(job["steps"], step_name)["env"]["DATABASE_URL"]
+            == "${{ matrix.database_url }}"
+        )
 
 
 def test_nightly_schedule_dispatch_precheck_and_failure_report_contract() -> None:

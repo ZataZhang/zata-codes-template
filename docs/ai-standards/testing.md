@@ -201,12 +201,23 @@ AST 依赖图规则：
 
 ### CI：PR 与 main 常规推送纯增量
 
+模板保留 PostgreSQL、MySQL 两个并行任务。每个任务只为当前数据库指定镜像，另一个服务的
+[镜像表达式返回空字符串](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idservicesservice_idimage)。
+每个任务使用同一个 `matrix.database_url` 跑迁移和测试。迁移至自托管机器前，先核对
+[并发隔离和数据卷保留策略](checks/engineering/self-hosted-runners.md)。
+
 - `Choose test tier` 步骤只运行 `test_tiers.py ci-plan`（不在 workflow 里复制路径正则或选集逻辑）。
   它输出 `mode=incremental|skip|full` 到 `$GITHUB_OUTPUT`，写测试路径清单文件，并把选中文件
   与命中原因（直接改动的测试 / AST 直接依赖 / AST 间接依赖 N 跳 / 子目录 conftest / 专项规则）或
   跳过原因、未知回退原因写入 `$GITHUB_STEP_SUMMARY` 与日志。
 - `mode == 'incremental'`：matrix（PostgreSQL / MySQL）各自读取清单数组，非空校验后
-  单次执行 `uv run pytest "${selected_tests[@]}" -v -m "not slow and not real_api and not redis"`。
+  单次 pytest 调用附加 `--junit-xml="$RUNNER_TEMP/ci-incremental.xml"`。随后
+  `check_test_budget.py --incremental-plan "$RUNNER_TEMP/ci-test-plan.json" --junit-xml "$RUNNER_TEMP/ci-incremental.xml"`
+  把计划选中的文件数、JUnit 实际条数（含跳过）、失败、错误、跳过和 pytest 墙钟秒数写入摘要。
+  测试失败时仍尝试报告，缺少报告时不伪造结果。统计步骤不改变 pytest 退出状态，也不执行全量耗时门禁。
+  占比的分母是同一数据库最近可用的主干全量用例数（`TEST_COUNT_CACHE`），按数据库隔离。
+  基线无效时显示“暂无有效基线”。历史基线可能落后，比例可以超过 100%，不能据此推断代码覆盖率或节省的时间。
+  增量只读缓存，无需再次收集全库。
 - `mode == 'skip'`：跳过增量与全量 pytest 步骤，仍运行 lint / pre-commit、Alembic 迁移、MkDocs 严格构建、
   模板发布包构建冒烟、前端构建与 Playwright no-auth 浏览器测试。前端专项检查因此独立保留，纯前端 PR
   不再需要陪跑 Python 测试。
@@ -253,7 +264,7 @@ AST 依赖图规则：
 分层只决定**成本落在哪一次**，不会让成本消失：本地被压低的同时，CI 全量档仍随套件线性变长。
 所以总成本也要一道上限，否则「积累」只是从每次提交挪到每次 PR。
 
-- 用例条数（含跳过）只作统计，不参与判定。CI 显式传入 `--enforce-seconds`，仅在整档墙钟耗时超过 `test-budget.json` 的 `ceilings.seconds` 时触发预算失败。本地默认只出报告。测试失败仍由 pytest 阻断。CI 摘要展示相对最近一次可用主干全量基线的条数变化，仅主干推送成功通过预算检查后更新缓存。缓存缺失时只显示总数。全量档口径为
+- 用例条数（含跳过）只作统计，不参与判定。CI 显式传入 `--enforce-seconds`，仅在整档墙钟耗时超过 `test-budget.json` 的 `ceilings.seconds` 时触发预算失败。本地默认只出报告。测试失败仍由 pytest 阻断。CI 摘要展示相对最近一次可用主干全量基线的条数变化，仅主干推送或定时全量成功通过预算检查后更新缓存。缓存缺失时只显示总数。全量档口径为
   `pytest tests/ -m "not slow and not real_api and not redis"`，即 CI 的 `Run full test suite`，
   **不是** `just test all`。CI 有 PostgreSQL / MySQL 两个 matrix job，共用同一份上限，按较慢的
   一侧校准。

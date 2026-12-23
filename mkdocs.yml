@@ -60,6 +60,7 @@ nav:
           - 运行环境能力差异: ai-standards/checks/engineering/runtime.md
           - 跨层传输限制: ai-standards/checks/reliability/transport.md
           - 增量测试与专项覆盖: ai-standards/checks/engineering/test-selection.md
+          - 自托管 Runner 排队与资源隔离: ai-standards/checks/engineering/self-hosted-runners.md
       - 架构规范: ai-standards/architecture.md
       - 代码复用与按需重复检查: ai-standards/code-reuse.md
       - 命名规范: ai-standards/naming.md

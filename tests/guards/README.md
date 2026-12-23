@@ -60,7 +60,7 @@ AI 代理默认不会设置该变量，因此会被 hook 拦下——这是"指�
 | `shared/test_check_prd_acceptance_checklist.py` | PRD 验收清单 pre-commit hook（`hooks/shared/check_prd_acceptance_checklist.py`）：归档只代表代码落地，`Human-Confirmed` 与显式 `⏸️ 验证阻塞` 空框不拦提交、其余执行侧空框照旧拦截；分组作用范围（嵌套子标题不脱离、同级或更高级关闭、前缀匹配且大小写不敏感、整行加粗标签、围栏代码块、`[~]`）逐形态钉死；缺清单章节要点名；检查范围只含根目录活跃 PRD 与本次暂存的新入归档（`tasks/pending/` 与未暂存的归档不查） |
 | `shared/prd_checklist_scope_cases.py` | **测试辅助数据，非测试文件**（pytest 不收集）：清单作用域的用例表，上一行的 hook 守卫测试与 `test_prd_skill_checker.py` 共用这一份，保证 hook 与 skill 契约解析按同一张表读 |
 | `shared/test_check_prd_evidence.py` | PRD 证据门禁（`scripts/shared/just/check_prd_evidence.sh`）：证据目录里的静态图必须在证据报告里用 `![](…)` 就地嵌入（`open` 命令不算呈递），失败要点名漏嵌文件；无报告、无图片、录屏均不得误伤 |
-| `shared/test_check_test_budget.py` | 全量档成本棘轮脚本（`scripts/shared/testing/check_test_budget.py`）：条数仅统计、墙钟上限只在 `--enforce-seconds` 时强制、恰好等于上限不算超限、缺报告以退出码 2 终止、判定写入 step summary |
+| `shared/test_check_test_budget.py` | 全量档成本棘轮脚本（`scripts/shared/testing/check_test_budget.py`）：条数仅统计、墙钟上限只在 `--enforce-seconds` 时强制、恰好等于上限不算超限、缺报告以退出码 2 终止、判定写入 step summary，增量仅读全量基线并报告比例与耗时 |
 | `shared/test_ci_local.py` | 本地 CI 预检脚本（`scripts/shared/testing/ci_local.py`）与 `justfile.shared` 的 `ci-local` 入口：按改动筛选前端目录、跳过浏览器单测、在测试缓存前校验 Alembic 单 head、加载 `process_guard.sh` |
 | `shared/test_test_tiers.py` | AST 纯增量选集与按需 Nightly 脚本（`scripts/shared/testing/test_tiers.py`）：绝对/相对 import、传递闭包、循环依赖、删除模块旧路径、子目录 conftest.py、免测与未知回退、语法错误降级、迁移/脚本专项映射、基线缺失回退、Nightly head_sha 去重与 CI 计划输出 |
 | `shared/test_check_schema_conventions.py` | schema convention hook（`hooks/shared/check_schema_conventions.py`）：迁移脚本命名校验、分隔符与 revision 一致性 |
@@ -102,7 +102,7 @@ AI 代理默认不会设置该变量，因此会被 hook 拦下——这是"指�
 | `test_realdb_marker_required.py` | 写真实数据库的测试必须打 `realdb` 标记（`docs/ai-standards/testing.md`） |
 | `test_realdb_xdist_manifest.py` | `_REALDB_TEST_FILES` 清单必须与模块级 realdb 标记一致（`docs/ai-standards/testing.md`） |
 | `shared/test_tier_recipes.py` | 共享测试命令入口（`test-changed`、`test-budget`、`test-debt`）的参数传递及空选集/未知影响不触发 pytest 全目录行为 |
-| `test_local_core_tier_budget.py` | 纯增量与全量兜底配置契约：默认入口无 `--core-tier`/`fallback-core`、conftest 兼容开关不合并 `core_set.txt`、CI 增量单次 pytest 指定文件、全量步骤产出 junit 且唯一成本棘轮步骤带 `--enforce-seconds`、按需 Nightly cron/head_sha 预检/手动全量与失败告警接线、`test-budget.json` 上限自洽（`docs/ai-standards/testing.md`「本地纯增量与 AST 反向依赖选测」） |
+| `test_local_core_tier_budget.py` | 纯增量与全量兜底配置契约：默认入口无 `--core-tier`/`fallback-core`、conftest 兼容开关不合并 `core_set.txt`、每个矩阵任务只启动对应数据库、CI 增量单次 pytest 指定文件并报告 JUnit、全量步骤产出 junit 且唯一成本棘轮步骤带 `--enforce-seconds`、按需 Nightly cron/head_sha 预检/手动全量与失败告警接线、`test-budget.json` 上限自洽（`docs/ai-standards/testing.md`「本地纯增量与 AST 反向依赖选测」） |
 | `test_shared_database_guard.py` | 共享库外部写者守卫的库名判据（真实本地监听 + 真实 run-state）：库名不同放行、同库与旧格式拦截、`ALLOW_SHARED_DATABASE` 逃生口、项目可选的活跃运行探测钩子缺省不崩溃（`docs/ai-standards/testing.md`「与 dev server 共用数据库」） |
 | `test_runtime_dependency_declaration.py` | 模块级 import 必须由依赖声明覆盖：`src/backend/` 对齐裸 `uv sync`（`[project.dependencies]`），`tests/` 对齐 CI 的 `uv sync --all-extras --all-groups --frozen`（含 `[dependency-groups] dev` 与 extras） |
 | `test_runtime_port_state.py` | `.env.run-state` 主机端口单一来源与 Compose 映射；隔离入口携带真实开发启动器并保留 PORT 断言；Next.js 代理须从 `next.config.ts` 或共享 URL helper 消费 `API_BASE_URL` |
