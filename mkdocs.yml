@@ -68,7 +68,7 @@ nav:
       - 文档规范: ai-standards/documentation.md
       - 前端设计规范: ai-standards/frontend-design.md
       - 可靠性与故障恢复: ai-standards/reliability.md
-      - 测试规范、CI 分档、预算与瘦身: ai-standards/testing.md
+      - 测试规范、AST 选测与 CI 预算: ai-standards/testing.md
       - 工具、共享测试命令与 AI 入口同步: ai-standards/tooling.md
   - 使用指南:
       - 配置加载顺序、Nacos 与 OpenBao 开发登录: guides/configuration.md
