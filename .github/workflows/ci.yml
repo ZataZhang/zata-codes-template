@@ -5,8 +5,15 @@ on:
   push:
     branches:
       - main
+  # 每日 19:00 UTC（北京时间次日 03:00 低峰）按需 Nightly：有 main 新提交才跑双库全量。
+  schedule:
+    - cron: "0 19 * * *"
   workflow_dispatch:
     inputs:
+      run_full_suite:
+        description: Force full Python suite on both databases with test budget ratchet
+        type: boolean
+        default: true
       e2e_runner:
         description: Ubuntu runner for Playwright compatibility checks
         type: choice
@@ -19,13 +26,40 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # 把 event_name 编进 group：schedule Nightly 与 main push 共用 refs/heads/main，
+  # 若不隔离，cancel-in-progress 会让日常合入取消全量兜底，漏测窗口可能超过 24h。
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
   PYTHON_VERSION: "3.13"
 
 jobs:
+  nightly-precheck:
+    name: Nightly head_sha precheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      should_run: ${{ steps.nightly.outputs.should_run }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compare last successful Nightly head_sha with current main HEAD
+        id: nightly
+        env:
+          NIGHTLY_GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        # test_tiers.py nightly-check 仅依赖 Python 标准库，无需 uv sync 或 gh CLI，自写 GITHUB_OUTPUT。
+        run: >-
+          python3 scripts/shared/testing/test_tiers.py nightly-check
+          --workflow-file ci.yml
+          --branch "${{ github.event.repository.default_branch || 'main' }}"
+
   alembic-heads:
     name: Alembic heads
     runs-on: ubuntu-latest
@@ -49,6 +83,8 @@ jobs:
 
   frontend-build:
     name: Frontend Build
+    needs: [nightly-precheck]
+    if: ${{ needs.nightly-precheck.outputs.should_run == 'true' }}
     runs-on: ubuntu-latest
     # 异常挂起时自动失败，避免吃满默认 6 小时上限并烧掉托管分钟配额
     timeout-minutes: 15
@@ -113,6 +149,8 @@ jobs:
 
   validate-template:
     name: Validate Template (${{ matrix.database }})
+    needs: [nightly-precheck]
+    if: ${{ needs.nightly-precheck.outputs.should_run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # job 级 permissions 会整体替换 workflow 级声明，所以 contents:read 要重写。
@@ -204,41 +242,41 @@ jobs:
           DATABASE_URL: ${{ matrix.database_url }}
         run: uv run alembic upgrade head
 
-      # PR 跑轻量档、main 跑全量档：PR 只验与改动相关的测试，让反馈回到一两分钟内；
-      # 全量由合入 main 后的这一步兜底，红了由 report-main-failure 开 Issue 提醒。
-      # 纯 MkDocs 导航改动由下方严格文档构建覆盖，其他无法映射或全局改动仍跑全量。
+      # PR 与 main 常规推送共用 test_tiers.py 的 AST 反向依赖纯增量内核：
+      # 可映射改动双库各自单次 pytest 只跑关联测试文件；明确免测跳过 Python 步骤；
+      # 未知影响与按需 Nightly / 手动全量当次直接回退常规全量并做成本棘轮。
       - name: Choose test tier
         id: test_tier
         env:
-          TEST_TIERS_BASE_REF: HEAD^1
-          # 每行匹配完整仓库路径，仅声明下方构建和浏览器测试实际覆盖的范围。
-          TEST_TIERS_FRONTEND_PATTERNS: |
-            frontend-public/(?:app|components|hooks|i18n|lib)/.+\.(?:tsx?|css)
-            frontend-admin/src/.+\.(?:tsx?|css)
-            (?:frontend-public/messages|frontend-admin/src/locales)/(?:en|zh)\.json
-            tests/playwright-e2e/tests/.+(?<!\.oidc)\.no-auth\.spec\.ts
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_RUN_FULL_SUITE: ${{ inputs.run_full_suite }}
+          TEST_TIERS_BASE_REF: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "非 PR 事件，跑全量档"
-            echo "tier=full" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          uv run python scripts/shared/testing/test_tiers.py ci-tier >> "$GITHUB_OUTPUT"
+          uv run python scripts/shared/testing/test_tiers.py ci-plan \
+            --json-file "$RUNNER_TEMP/ci-test-plan.json" \
+            --files-file "$RUNNER_TEMP/ci-test-files.txt" \
+            --summary-file "$RUNNER_TEMP/ci-test-summary.md"
 
-      - name: Run PR light test suite
-        # 前端专项沿用两个数据库的核心档，构建和免登录浏览器测试由并行任务执行。
-        if: steps.test_tier.outputs.tier == 'light' || steps.test_tier.outputs.tier == 'frontend'
+      - name: Run incremental test suite
+        if: steps.test_tier.outputs.mode == 'incremental'
         env:
           DATABASE_URL: ${{ matrix.database_url }}
-          TEST_TIERS_BASE_REF: HEAD^1
-          # 补跑预算是本地 30 秒契约的产物；CI 不受它约束，映射到的测试全部跑。
-          JUST_MAPPED_BUDGET_SECONDS: "100000"
-        run: >-
-          uv run pytest tests/ -v -m "not slow and not real_api and not redis"
-          --core-tier
+        run: |
+          selected_tests=()
+          while IFS= read -r test_path; do
+            [ -n "$test_path" ] && selected_tests+=("$test_path")
+          done < "$RUNNER_TEMP/ci-test-files.txt"
+          if [ "${#selected_tests[@]}" -eq 0 ]; then
+            echo "ERROR: 增量模式测试文件列表为空，拒绝空参数运行 pytest 全目录。"
+            exit 1
+          fi
+          echo "本次增量关联测试（${#selected_tests[@]} 个文件，单次 pytest 批次）："
+          printf '  %s\n' "${selected_tests[@]}"
+          uv run pytest "${selected_tests[@]}" -v -m "not slow and not real_api and not redis"
 
-      - name: Run local test suite
-        if: steps.test_tier.outputs.tier != 'light' && steps.test_tier.outputs.tier != 'frontend'
+      - name: Run full test suite
+        if: steps.test_tier.outputs.mode == 'full'
         # Matches the default addopts filters in pyproject.toml.
         env:
           # 显式指向当前 matrix job 的真实数据库服务。
@@ -339,7 +377,7 @@ jobs:
           PY
 
       - name: Restore main test count
-        if: steps.test_tier.outputs.tier == 'full'
+        if: steps.test_tier.outputs.mode == 'full'
         continue-on-error: true
         uses: actions/cache/restore@v4
         with:
@@ -348,8 +386,8 @@ jobs:
           restore-keys: full-test-count-v1-${{ matrix.database }}-
 
       - name: Check full-tier test budget
-        # 棘轮只对全量档的 junit 有意义，轻量档跳过。
-        if: steps.test_tier.outputs.tier == 'full'
+        # 棘轮只对全量档（未知回退 / Nightly / 手动全量）的 junit 有意义，增量与跳过步骤不触发。
+        if: steps.test_tier.outputs.mode == 'full'
         # 全量档成本棘轮：test-budget.json 里的 seconds 上限在此比对 junit 结果。
         # 实测结果和超限后的瘦身指引写入 step summary。
         # 放在 job 末尾而不是紧跟测试步骤：超限只该让本 job 变红，不该让文档构建与
@@ -363,7 +401,7 @@ jobs:
           --junit-xml=.test-budget-junit.xml --enforce-seconds
 
       - name: Save main test count
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles('.ci-full-test-count') != ''
+        if: (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' && steps.test_tier.outputs.mode == 'full' && hashFiles('.ci-full-test-count') != ''
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -372,6 +410,8 @@ jobs:
 
   e2e:
     name: Playwright E2E (no-auth)
+    needs: [nightly-precheck]
+    if: ${{ needs.nightly-precheck.outputs.should_run == 'true' }}
     # 默认在 26.04 上验证，手动运行可选择 24.04 做兼容性对照。
     runs-on: ${{ inputs.e2e_runner || 'ubuntu-26.04' }}
     timeout-minutes: 20
@@ -485,10 +525,12 @@ jobs:
 
   report-main-failure:
     name: Report main CI failure
-    # PR 只跑轻量档，main 才跑全量；main 红了必须有人看见，否则后续分支都会建在
-    # 坏掉的基线上。已有未关闭的同名 Issue 时只追加评论，不重复开。
-    needs: [frontend-build, validate-template, e2e]
-    if: failure() && github.event_name == 'push'
+    # main 推送增量/回退全量失败、Nightly 全量失败或手动全量失败都必须有人看见；
+    # 已有未关闭的同名 Issue 时只追加评论，不重复开。PR 失败在 PR checks 直接可见。
+    needs: [nightly-precheck, frontend-build, validate-template, e2e]
+    # needs 中任一 job 失败时，其余未跑完的 job 会被标成 skipped；不加 always()
+    # 时本告警 job 也会被跳过，Nightly 预检失败就不会开 Issue。
+    if: ${{ always() && failure() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -502,9 +544,9 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
         run: |
           issue_title="main CI 失败：请修复或回滚"
-          issue_body="main 上提交 ${COMMIT_SHA} 的 CI 失败：${RUN_URL}
+          issue_body="main / 全量任务在提交 ${COMMIT_SHA} 的 CI 失败（事件 ${{ github.event_name }}）：${RUN_URL}
 
-          PR 只跑轻量档，全量档在 main 上兜底。请修复，或 revert 引入问题的 PR；修好后关闭本 Issue。"
+          常规 PR 与 main 推送跑 AST 关联增量测试，未知影响与每日按需 Nightly 兜底全量并校验成本棘轮。请修复，或 revert 引入问题的改动；修好后关闭本 Issue。"
           existing_issue_number="$(gh issue list --state open --search "\"${issue_title}\" in:title" \
             --json number --jq '.[0].number // empty')"
           if [ -n "$existing_issue_number" ]; then

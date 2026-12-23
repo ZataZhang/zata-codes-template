@@ -85,19 +85,19 @@ just run all frontend_public_dir=web-public frontend_public_cmd="pnpm dev"
 
 ## 测试
 
-运行默认本地测试集（核心档：核心名单 ∪ 本次改动及其映射到的测试）：
+运行默认本地测试集（按工作区差异经 AST 反向依赖图选出的关联测试；只改文档或纯前端时会跳过 Python 测试）：
 
 ```bash
 just test
 ```
 
-`just test` 结尾若点名了相关但未跑的测试文件，用下面的命令补跑：
+需要同一套关联测试、但不写提交标记时：
 
 ```bash
 just test-changed
 ```
 
-运行完整测试集：
+若改动影响范围无法收窄（例如全局配置），本地会提示改跑完整测试集：
 
 ```bash
 just test all

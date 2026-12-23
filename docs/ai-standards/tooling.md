@@ -17,7 +17,7 @@
 
 ## 工作树的增量测试缓存
 
-启用 pytest-testmon 的项目在本机默认范围的 `just test` 通过后，将一份 SQLite 快照原子写入
+启用 pytest-testmon 的项目在本机全量 `just test all` 通过后，将一份 SQLite 快照原子写入
 Git 公共目录的 `worktree-testmon-<环境摘要>.sqlite`。摘要来自 Python 版本和 testmon 识别的依赖清单。每个环境保留最近一份，删除来源工作树不影响复用。
 新工作树按修改时间从当前环境快照、旧版 `worktree-testmon.sqlite` 和主目录的 `.testmondata` 中选取兼容的副本。使用目标环境中
 testmon 2.2 的 `TestmonData._init_for_local_run` 和 `fetch_or_create_environment` 的比对口径，
@@ -59,12 +59,10 @@ testmon 2.2 的 `TestmonData._init_for_local_run` 和 `fetch_or_create_environme
 | `just worktree <branch>` | 仅能从 Git primary worktree 创建；自动分配端口；`.env.local` 声明了 PostgreSQL/MySQL `DATABASE_URL` 时创建专用空库并执行迁移（否则跳过），开发与 E2E 共用该 Worktree 的数据库；CI/AI/非交互环境默认跳过子 shell（也可显式传 `enter_shell=false`）；没有 `just` 时按[PR 交付指南](../guides/ai-pr.md)使用 `git worktree add` |
 | `just worktree -o <worktree-name>` | 打开已有 worktree；名称接受分支全名、分支最后一段、PRD slug、PRD 文件名（可带 `.md`）与 `tasks/pending/....md` 路径，歧义时报错列候选、未命中时列可用 worktree |
 | `just worktree --prune [--dry-run\|--yes\|--force] [--base <branch>]` | 清理已并入 base 的分支及 worktree，也清理提交可从远端跟踪引用到达的本地别名；默认列计划并确认一次，gone 且无远端副本的独有提交需 `--force` |
-| `just test` | 运行本地测试；根 `justfile` 默认带 `--core-tier`，只跑核心档（名单 ∪ 改动与映射到的测试），全量用 `just test all` |
+| `just test` | 本地 AST 纯增量测试：按工作区差异经反向 import 依赖图选关联测试，单次 pytest 执行；文档/纯前端/仅导航免测，未知影响提示 `just test all`（退出码 2，不写标记） |
 | `just ci-local [--all-frontends] [--base-ref <ref>]` | 运行本地 CI 预检（对齐 `.github/workflows/ci.yml` 的 `uv lock --check`、Alembic 单 head、后端 1000 行硬限制、i18n 文案 key 校验，以及按改动筛选的前端 `typecheck` / 非浏览器 `test` / `build`）；也是 `.kedacode.toml` 提交前默认门禁之一 |
 | `just test all` | 全量测试（`-m ''`，含 slow / real_api / redis） |
-| `just test-changed` | 只跑与当前工作区改动相关的测试（不设预算、不写提交标记）；用于验掉 `just test` 结尾点名没跑的相关文件 |
-| `just test-core-refresh [--dry-run\|--budget <秒>]` | 按实测耗时重算 `tests/core_set.txt` 与 `.test_durations.json`（会跑一次全量本地档），生成物需一并提交 |
-| `just test-tier-report [top]` | 打印最慢测试文件与本地档成员 |
+| `just test-changed` | 与 `just test` 同一 AST 选集内核跑关联测试（不写提交标记）；免测跳过退出 0，未知影响提示 `just test all`（退出码 2） |
 | `just test-budget [junit]` | 汇总耗时和用例数，省略文件时先跑全量档。本地仅报告，CI 通过 `--enforce-seconds` 强制耗时上限 |
 | `just test-debt [top]` | 测试瘦身证据：重复用例块、最贵重复文件、最慢文件榜；只出证据不改代码 |
 | `just bench-test` | 验证 warm / after-edit 场景的 `just test` 是否满足 30 秒预算 |
@@ -116,9 +114,9 @@ Python 脚本当作免除该依赖的方式。
 
 CI 只是异步门禁，不要守着它等。三条约定：
 
-- **推完就去做下一件事。** 本地只跑 `just test`（核心档），全量交给 CI（见 testing.md 的
-  「CI：PR 轻量档、main 全量档」）。不要为了「推之前更放心」在本地跑全量，那样同样的等待
-  会花两次。CI 结果回来再处理。
+- **推完就去做下一件事。** 本地跑 `just test`（AST 关联增量），PR 与 main 常规推送也只跑关联增量，
+  双库全量由每日有新提交的 Nightly 统一兜底（见 testing.md 的「测试分层与本地纯增量」）。
+  不要为了「推之前更放心」在本地反复跑全量。CI 结果回来再处理。
 - **已经绿了的 PR 先合，新的改动另开 PR。** 不要在已绿的 PR 上继续叠改动：每次 push 都会
   让它重跑 CI，前面的绿也作废了。小 PR 各跑各的 CI，互不阻塞。
 - **main 红了先处理它。** 看到「main CI 失败」Issue 时先修复或 revert，再继续合别的 PR。
@@ -149,9 +147,9 @@ gh api repos/<owner>/<repo>/check-runs/<job-id>/annotations --jq '.[].message'
 
 仓库根目录下的 `just` 入口被拆分为两层，分别由模板上游和派生项目自己拥有：
 
-- 默认未配置 `test-budget.json` 时，本地只显示 JUnit 实测值。显式指定预算文件或启用 `--enforce-seconds` 时仍要求文件有效。定向补跑、名单刷新和预算采集沿用项目的 `JUST_FULL_TEST_FLAGS`，避免增量插件再次过滤选集。
-- 测试分层的五条命令 `test-changed`、`test-core-refresh`、`test-tier-report`、`test-budget`、`test-debt` 统一由 `justfile.shared` 调用 `scripts/shared/testing/`。修复时先改模板，再同步共享入口与脚本。各项目保留自己的 `JUST_LOCAL_TEST_FLAGS`、`tests/conftest.py`、`tests/core_set.txt`、`.test_durations.json` 和 `test-budget.json`。
-- 旧项目首次迁移时，删除根 `justfile` 中这五个同名定义，避免覆盖共享命令。把 conftest、CI 和测试中的旧脚本路径改为共享路径，确认没有引用后再删除旧副本。用 `just test-tier-report` 和 `just test-changed` 检查本项目的名单和选集。
+- 默认未配置 `test-budget.json` 时，本地只显示 JUnit 实测值。显式指定预算文件或启用 `--enforce-seconds` 时仍要求文件有效。预算采集沿用项目的 `JUST_FULL_TEST_FLAGS`，避免增量插件再次过滤选集。
+- 共享测试命令 `test-changed`、`test-budget`、`test-debt` 与默认 `test` 配方统一由 `justfile.shared` 调用 `scripts/shared/testing/`。修复时先改模板，再同步共享入口与脚本。各项目保留自己的 `JUST_LOCAL_TEST_FLAGS`、`tests/conftest.py` 和 `test-budget.json`；`tests/core_set.txt` 与 `.test_durations.json` 不再参与测试选集（仅留给 `test-debt` 等参考输入）。固定名单刷新/名单榜命令 `test-core-refresh` 与 `test-tier-report` 已退役。
+- 旧项目首次迁移时，删除根 `justfile` 中 `test-changed` 等共享同名覆盖并去掉 `JUST_LOCAL_TEST_FLAGS` 里的 `--core-tier`，把 conftest、CI 和测试中的旧脚本路径改为共享路径并同步新版 `ci-plan` / `nightly-check` 接线，确认没有引用后再删除旧副本。用 `just test-changed` 检查本项目的 AST 增量选集。
 - `justfile.shared`：模板上游维护的共享 recipe 集合，由 `just sync-template` 同步。所有项目无关的脚手架命令（`sync`、`lint`、`test`、`ci-local`、`docs-serve`、`clean`、`release`、`check`、`codex-notify`、`staged_changes`、`worktree`、`implement`、`sync-template`、`e2e`、`e2e-install`、`export-env-encrypted` 以及内部 `_check-completion`）都在这里。**不要手改这个文件**——改了下次 `just sync-template` 会提示覆盖。
 - `justfile`：项目私有入口，第一行启用 `set allow-duplicate-recipes` 后通过 `import 'justfile.shared'` 引入共享层，之后只保留与项目结构耦合、仅模板维护者使用，或会触达本机 AI 工具目录的 recipe：`default`、`run`、`down`、`frontend`、`ops`、`sync-local-skills`、`copy`。派生项目可以自由增删此文件中的 recipe，`just sync-template` 默认会跳过它。
 - 注意上述 recipe 清单描述的是**模板仓自身**的 justfile。`just copy` 会把 `copy` 段（含其后的 `e2e-evidence`、`bench-test`）从派生项目的 justfile 剥掉——只有模板维护者需要派生新项目，因此派生项目的 justfile 不以 `copy` recipe 结尾是预期状态，守卫测试 `test_runtime_port_state` 对 copy 相关断言按段落是否存在条件执行。
@@ -460,10 +458,10 @@ uv run pre-commit run --all-files
 `just lint --full` 和 `just test` 会把通过状态写入 Git 目录下的本地标记文件：
 
 - `.last_linted_commit`：绑定当前分支、HEAD 和 lint 有效 tree；未变更时，后续 `just lint --full` 走快速路径。
-- `.last_tested_commit`：绑定当前分支、HEAD 和 test 有效 tree；提交前由 `check-test-flag` 校验，并在 `just test` 入口用于判断是否需要重新跑测试。
+- `.last_tested_commit`：前 3 行绑定当前分支、HEAD 和 test 有效 tree（`check-test-flag` 只读前 3 行），第 4 行记录选集策略版本、第 5 行记录运行模式；`just test` 入口同时校验策略版本，防止旧核心档标记误命中新纯增量入口。
 - 对于刚 `git init`、尚无首个 commit 的仓库，flag 会绑定当前分支、`no-commit` 和对应有效 tree，因此模板仓库复制后可在首次提交前正常运行 `just test` / `just lint --full` / `git commit` 流程。
 
-`just test` 在入口处先读 `.last_tested_commit`：若分支、HEAD 和 test 有效 tree 均未变化，则直接打印提示并退出，避免重复 pytest。如果 test 标记不命中，则进一步读 `.last_linted_commit`：命中时跳过 lint 前置直接进入 pytest，未命中时才执行 `SKIP=check-test-flag just lint --full`。这种"两级快路径"是 warm tree 上 `just test` 能稳定低于 30s 的关键。CI 环境（`CI` 非空）下会禁用这两条快路径，强制走完整 lint + pytest，避免跨 job/host 的 flag 文件泄漏掩盖回归。测试成功后会同时刷新 test 标记和 full lint 标记，避免刚跑完 `just test` 后再次执行完整 full lint。本地 pytest 默认使用 `-q`，CI 下回退到 `-v`。
+`just test` 在入口处先读 `.last_tested_commit`：若分支、HEAD、test 有效 tree 和策略版本均未变化，则直接打印提示并退出，避免重复 pytest。如果 test 标记不命中，则进一步读 `.last_linted_commit`：命中时跳过 lint 前置直接进入 pytest，未命中时才执行 `SKIP=check-test-flag just lint --full`。这种"两级快路径"是 warm tree 上 `just test` 能稳定低于 30s 的关键。CI 环境（`CI` 非空）下会禁用这两条快路径，强制走完整 lint + pytest，避免跨 job/host 的 flag 文件泄漏掩盖回归。测试成功后会同时刷新 test 标记和 full lint 标记，避免刚跑完 `just test` 后再次执行完整 full lint。本地 pytest 默认使用 `-q`，CI 下回退到 `-v`。
 
 ### `just test` 的超时兜底
 
@@ -488,15 +486,14 @@ uv run pre-commit run --all-files
 | 环境变量 | 默认值 | 作用域 |
 |---|---|---|
 | `JUST_FULL_TEST_FLAGS` | `-n auto` | `just test all` / `just test real` 附加的参数 |
-| `JUST_LOCAL_TEST_FLAGS` | `--no-header -p no:cacheprovider`（模板根 `justfile` 覆盖为 `--no-header -p no:cacheprovider --core-tier -n4`） | 本地档附加的参数 |
-| `JUST_LOCAL_TEST_TARGET` | `tests/` | 本地档的测试目标，用于在超大套件里收窄范围 |
+| `JUST_LOCAL_TEST_FLAGS` | `--no-header -p no:cacheprovider`（模板根 `justfile` 覆盖为 `--no-header -p no:cacheprovider -n4`） | 本地 AST 增量批次附加的参数 |
 
 两个 `*_FLAGS` 都可以设为空串表示不附加任何参数。
 
 **两个默认值都不是对所有项目成立的**，用 `pytest-testmon` 做增量的项目两条都会踩：
 
 - `-n auto` 走 pytest-xdist 并行，而 testmon 与 xdist 互斥、这类项目通常也不声明 `pytest-xdist`，于是 `just test all` 直接报错——而 `just test all` 往往是 agent runner 的 verification command，一旦报错整条验证链都会断。改设 `JUST_FULL_TEST_FLAGS="--no-testmon"`，顺带满足"全量档必须无视 `.testmondata` 强制全跑"。
-- `-p no:cacheprovider` 用来省掉 `.pytest_cache` 写盘，但 testmon 在 configure 阶段会读 cacheprovider 提供的 `lf` 选项，禁用后直接 `INTERNALERROR ... KeyError: 'lf'`，本地档根本跑不起来。改设 `JUST_LOCAL_TEST_FLAGS="--no-header"`。
+- `-p no:cacheprovider` 用来省掉 `.pytest_cache` 写盘，但 testmon 在 configure 阶段会读 cacheprovider 提供的 `lf` 选项，禁用后直接 `INTERNALERROR ... KeyError: 'lf'`，本地增量批次根本跑不起来。改设 `JUST_LOCAL_TEST_FLAGS="--no-header"`。
 
 `-q` / `-v` 不在这两个变量里：本地档默认 `-q`、CI 下自动回退 `-v`。
 

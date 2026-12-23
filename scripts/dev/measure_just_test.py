@@ -13,8 +13,9 @@
 - --include-cold 会删除 .last_linted_commit 和 .last_tested_commit，
   强制走 pre-commit 全套；该路径可能超过 30s（pre-commit 全套时间决定），
   按当前默认不跑，需要时显式 opt-in。
-- after-edit 临时向 justfile.shared 追加注释以失效测试缓存；不修改
-  pyproject.toml，避免无关的依赖锁一致性检查影响性能测量。
+- after-edit 临时向已有映射测试的 Python 文件追加注释以失效测试缓存；不修改
+  justfile.shared / pyproject.toml：前者会被 AST 选集判为未知影响并让 just test
+  以退出码 2 退出，后者会触发无关的依赖锁一致性检查。
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ GIT_DIR = PROJECT_ROOT / ".git"
 LINT_FLAG = GIT_DIR / ".last_linted_commit"
 TEST_FLAG = GIT_DIR / ".last_tested_commit"
 EDIT_MARKER = "# measure_just_test.py — temporary marker, safe to remove"
-EDIT_TARGET = PROJECT_ROOT / "justfile.shared"
+EDIT_TARGET = PROJECT_ROOT / "tests" / "test_health.py"
 
 DEFAULT_BUDGET_SECONDS = 30.0
 
