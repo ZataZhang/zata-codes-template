@@ -26,7 +26,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # 把 event_name 编进 group：schedule Nightly 与 main push 共用 refs/heads/main，
+  # 若不隔离，cancel-in-progress 会让日常合入取消全量兜底，漏测窗口可能超过 24h。
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -526,7 +528,9 @@ jobs:
     # main 推送增量/回退全量失败、Nightly 全量失败或手动全量失败都必须有人看见；
     # 已有未关闭的同名 Issue 时只追加评论，不重复开。PR 失败在 PR checks 直接可见。
     needs: [nightly-precheck, frontend-build, validate-template, e2e]
-    if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    # needs 中任一 job 失败时，其余未跑完的 job 会被标成 skipped；不加 always()
+    # 时本告警 job 也会被跳过，Nightly 预检失败就不会开 Issue。
+    if: ${{ always() && failure() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

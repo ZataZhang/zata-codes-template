@@ -11,8 +11,11 @@
 - 本地 `just test` / `just test-changed` 与远程 PR / `main` push 共用 `classify_change_paths`，
   只依据 Python 标准库 `ast` 解析 import 关系与少量专项路径规则选测，不并入固定核心名单。
 - 明确免测（文档/图片、仅改 `mkdocs.yml` 顶层导航、命中前端专项模式）跳过 Python 测试；
-  可映射改动按 AST 传递闭包一次 pytest 跑完；未知影响返回 `full`，由本地提示 `just test all`
-  非零阻断、远程当次运行常规全量并执行成本棘轮。
+  工具链/工作流/脚本配置（`justfile*`、`.github/workflows/*`、`.kedacode.toml`、`hooks/*`、
+  `scripts/*`）映射到 `tests/guards/` 守卫测试；可映射改动按 AST 传递闭包一次 pytest 跑完；
+  真正的全局 Python 配置（`tests/conftest.py`、`pytest.ini`、`pyproject.toml`、`uv.lock` 等）
+  或无映射源码返回 `full`，由远程当次运行常规全量并执行成本棘轮，本地 `just test` 跑
+  `tests/guards/` 守卫兜底并提示全量交由远程 CI（或手动 `just test all`）。
 - Nightly `head_sha` 查询只依赖标准库 `urllib`，无需安装 `gh`；API 失败或无历史时保守跑全量。
 """
 
@@ -33,7 +36,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-SELECTION_POLICY_VERSION = "ast-incremental-v1"
+SELECTION_POLICY_VERSION = "ast-incremental-v2"
 
 MODE_INCREMENTAL = "incremental"
 MODE_SKIP = "skip"
@@ -67,7 +70,10 @@ GLOBAL_IMPACT_PATHS = frozenset(
         ".pre-commit-config.yaml",
     }
 )
-GLOBAL_IMPACT_PREFIXES = (".github/workflows/",)
+GLOBAL_IMPACT_PREFIXES: tuple[str, ...] = ()
+# 工具链、工作流与编排配置变动不影响业务 Python 逻辑，由 tests/guards/ 守卫测试覆盖。
+TOOLING_GUARD_PATHS = frozenset({"justfile", "justfile.shared", ".kedacode.toml"})
+TOOLING_GUARD_PREFIXES = (".github/workflows/",)
 GRAPH_SOURCE_PREFIXES = ("src/", "tests/", "scripts/", "hooks/")
 _SKIPPED_SCAN_DIRS = frozenset({"node_modules", "__pycache__", "playwright-e2e", ".venv", ".git"})
 _EMPTY_TREE_HASH = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -574,6 +580,7 @@ def classify_change_paths(
         return ChangeSelection(MODE_SKIP, (), tuple(exempt_reasons), {}, ())
 
     all_existing_tests = _test_files_under_directory(root, "")
+    all_guard_tests = _test_files_under_directory(root, "tests/guards")
     unknown_paths: set[str] = set()
     unknown_reasons: list[str] = []
     selected_reasons: dict[str, set[str]] = {}
@@ -604,11 +611,13 @@ def classify_change_paths(
     for relative_path in candidates:
         if relative_path in GLOBAL_IMPACT_PATHS or relative_path.startswith(GLOBAL_IMPACT_PREFIXES):
             unknown_paths.add(relative_path)
-            unknown_reasons.append(f"{relative_path}：全局配置/工作流变更，影响范围无法收窄")
+            unknown_reasons.append(f"{relative_path}：全局 Python 运行时配置变更，影响范围无法收窄")
             continue
 
         origin_hits: set[str] = set()
-        if relative_path.startswith("alembic/") or relative_path == "alembic.ini":
+        if relative_path in TOOLING_GUARD_PATHS or relative_path.startswith(TOOLING_GUARD_PREFIXES):
+            _record_tests(all_guard_tests, f"{relative_path}（工具链/工作流守卫映射）", origin_hits)
+        elif relative_path.startswith("alembic/") or relative_path == "alembic.ini":
             migration_tests = _glob_matching_tests(
                 root, "guards", ("test_*migration*.py", "test_*alembic*.py")
             )
@@ -616,9 +625,18 @@ def classify_change_paths(
         elif relative_path.startswith(("hooks/", "scripts/")) and not relative_path.endswith(".py"):
             stem = Path(relative_path).stem
             guard_tests = _glob_matching_tests(root, "guards", (f"test_{stem}*.py",))
-            _record_tests(guard_tests, f"{relative_path}（专项守卫目录映射）", origin_hits)
+            if guard_tests:
+                _record_tests(guard_tests, f"{relative_path}（专项守卫目录映射）", origin_hits)
+            else:
+                _record_tests(
+                    all_guard_tests, f"{relative_path}（工具链脚本回退守卫测试）", origin_hits
+                )
 
         if origin_hits:
+            continue
+        if relative_path in TOOLING_GUARD_PATHS or relative_path.startswith(TOOLING_GUARD_PREFIXES):
+            unknown_paths.add(relative_path)
+            unknown_reasons.append(f"{relative_path}：工具链改动未找到 tests/guards/ 守卫测试")
             continue
         if relative_path.startswith("alembic/") or relative_path == "alembic.ini":
             unknown_paths.add(relative_path)
@@ -656,7 +674,14 @@ def classify_change_paths(
                 if stem.startswith("test_"):
                     stem_patterns.append(f"test_{stem[len('test_'):]}*.py")
                 guard_tests = _glob_matching_tests(root, "guards", tuple(stem_patterns))
-                _record_tests(guard_tests, f"{relative_path}（脚本对应守卫测试映射）", origin_hits)
+                if guard_tests:
+                    _record_tests(
+                        guard_tests, f"{relative_path}（脚本对应守卫测试映射）", origin_hits
+                    )
+                elif not origin_hits:
+                    _record_tests(
+                        all_guard_tests, f"{relative_path}（工具链脚本回退守卫测试）", origin_hits
+                    )
 
         if not origin_hits:
             unknown_paths.add(relative_path)
@@ -950,13 +975,34 @@ def selection_to_markdown(selection: ChangeSelection) -> str:
         lines.extend(f"- {reason}" for reason in selection.reasons)
         return "\n".join(lines)
     lines = ["### 回退常规全量 / 未知影响提示", ""]
-    lines.append("影响范围无法收窄，远程当次执行常规全量与成本棘轮（本地提示 `just test all`）：")
+    lines.append(
+        "影响范围无法收窄：远程 CI 当次执行常规全量与成本棘轮；"
+        "本地 `just test` 仅跑守卫测试兜底（如需本地全量请运行 `just test all`）："
+    )
     lines.extend(["", *[f"- {reason}" for reason in selection.reasons]])
     return "\n".join(lines)
 
 
+def local_guard_fallback_tests(repo_root: Path | None = None) -> tuple[str, ...]:
+    """返回本地未知影响时用于快速兜底的 ``tests/guards/`` 守卫测试清单。
+
+    Args:
+        repo_root: 仓库根目录，默认取脚本所在仓库根。
+
+    Returns:
+        有序的守卫测试相对路径元组。
+    """
+    root = PROJECT_ROOT if repo_root is None else repo_root
+    return tuple(_test_files_under_directory(root, "tests/guards"))
+
+
 def _write_plan_files(
-    selection: ChangeSelection, json_file: str, files_file: str, summary_file: str
+    selection: ChangeSelection,
+    json_file: str,
+    files_file: str,
+    summary_file: str,
+    *,
+    local_fallback_tests: tuple[str, ...] = (),
 ) -> None:
     """把计划 JSON、测试文件清单与摘要落盘到调用方指定路径。
 
@@ -965,11 +1011,18 @@ def _write_plan_files(
         json_file: 计划 JSON 输出路径。
         files_file: 测试路径逐行清单输出路径。
         summary_file: Markdown 摘要输出路径。
+        local_fallback_tests: 本地未知影响时的守卫兜底测试列表（仅 ``local-plan`` 填充）。
     """
+    effective_files = (
+        local_fallback_tests
+        if selection.mode == MODE_FULL and local_fallback_tests
+        else selection.test_paths
+    )
     payload = {
         "mode": selection.mode,
         "policy_version": SELECTION_POLICY_VERSION,
         "test_paths": list(selection.test_paths),
+        "local_fallback_tests": list(local_fallback_tests),
         "test_reasons": selection.test_reasons,
         "reasons": list(selection.reasons),
         "unknown_paths": list(selection.unknown_paths),
@@ -977,16 +1030,21 @@ def _write_plan_files(
     Path(json_file).write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    Path(files_file).write_text(
-        "".join(f"{path}\n" for path in selection.test_paths), encoding="utf-8"
-    )
+    Path(files_file).write_text("".join(f"{path}\n" for path in effective_files), encoding="utf-8")
     Path(summary_file).write_text(selection_to_markdown(selection) + "\n", encoding="utf-8")
 
 
 def _handle_local_plan(args: argparse.Namespace) -> int:
     """处理 ``local-plan``：stdout 仅输出 ``mode`` 供 shell 捕获。"""
     selection = build_local_plan()
-    _write_plan_files(selection, args.json_file, args.files_file, args.summary_file)
+    fallback_tests = local_guard_fallback_tests() if selection.mode == MODE_FULL else ()
+    _write_plan_files(
+        selection,
+        args.json_file,
+        args.files_file,
+        args.summary_file,
+        local_fallback_tests=fallback_tests,
+    )
     print(selection.mode)
     return 0
 

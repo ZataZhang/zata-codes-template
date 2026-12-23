@@ -165,7 +165,7 @@ def aggregate_by_file(duplicates: list[dict[str, Any]]) -> dict[str, float]:
 
 
 def _core_set_files() -> set[str]:
-    """读取本地核心档名单，用于标注重复文件是否也在每次提交时付时间。
+    """读取保留的历史核心档名单，仅用于 test-debt 标注，不参与默认选测。
 
     Returns:
         名单内文件路径集合。

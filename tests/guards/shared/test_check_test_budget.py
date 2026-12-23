@@ -8,7 +8,7 @@
 
 本文件位于 ``tests/guards/shared/``，失败意味着共享脚本违反了它的契约。正确做法是修复
 脚本，而不是修改本文件让测试通过；仅当约定本身需要变更时才改本文件，并同步更新
-``docs/ai-standards/testing.md`` 的「本地核心档」「全量档成本棘轮」小节。详见该文档的
+``docs/ai-standards/testing.md`` 的「测试分层与本地纯增量」「全量档成本棘轮」小节。详见该文档的
 Guard Tests 小节。
 """
 

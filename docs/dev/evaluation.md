@@ -5,9 +5,10 @@
 ## 测试命令
 
 - 本地测试：`just test`
-  - 默认只跑**核心档**：`not slow and not real_api and not redis`，且限于「核心名单 ∪ 本次改动的测试 ∪ 改动源码映射到的测试 ∪ `core` 标记」，并使用 `pytest-xdist` 并行执行。
+  - 默认按工作区差异经 AST 反向依赖图只跑关联测试：`not slow and not real_api and not redis`，并使用 `pytest-xdist` 并行执行。
+  - 只改文档、纯前端或 `mkdocs.yml` 顶层导航时跳过 Python 测试；未知影响提示改跑 `just test all`。
   - 如果当前分支、HEAD 与测试有效 tree 均未变化，会直接跳过测试并提示。
-  - 结尾若点名了相关但未跑的测试文件，用 `just test-changed` 补跑（不设预算、不写提交标记）。
+  - `just test-changed` 使用同一选集，不设预算、不写提交标记。
 - 全量测试：`just test all`
   - 运行全部测试，不受默认 marker 过滤影响，仍使用 `pytest-xdist` 并行。
   - 全量档的用例条数受 `test-budget.json` 棘轮约束，可用 `just test-budget` 自查。

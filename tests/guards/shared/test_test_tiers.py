@@ -278,16 +278,45 @@ def test_subdirectory_conftest_covers_only_its_tree_and_root_is_global(ast_repo:
         "pyproject.toml",
         "uv.lock",
         ".pre-commit-config.yaml",
-        ".github/workflows/ci.yml",
     ],
 )
 def test_global_config_paths_return_full_mode(ast_repo: Path, global_path: str) -> None:
-    """全局配置命中未知影响：返回 full 且不携带部分增量测试列表。"""
+    """全局 Python 运行时配置命中未知影响：返回 full 且不携带部分增量测试列表。"""
     selection = tiers.classify_change_paths([global_path], repo_root=ast_repo)
 
     assert selection.mode == tiers.MODE_FULL
     assert selection.test_paths == ()
     assert global_path in selection.unknown_paths
+
+
+def test_tooling_config_and_workflow_paths_map_to_guards_when_present(tmp_path: Path) -> None:
+    """工具链、工作流与未匹配具体守卫的脚本在有 tests/guards/ 时映射到守卫测试。"""
+    root = tmp_path.resolve()
+    _write_files(
+        root,
+        {
+            "tests/guards/test_guard_alpha.py": "def test_g():\n    pass\n",
+            "tests/guards/shared/test_guard_beta.py": "def test_g2():\n    pass\n",
+            "scripts/dev/unmatched_helper.py": "VALUE = 1\n",
+        },
+    )
+    expected_guards = (
+        "tests/guards/shared/test_guard_beta.py",
+        "tests/guards/test_guard_alpha.py",
+    )
+
+    for tooling_path in (
+        "justfile",
+        "justfile.shared",
+        ".kedacode.toml",
+        ".github/workflows/ci.yml",
+        "scripts/dev/unmatched_helper.py",
+    ):
+        selection = tiers.classify_change_paths([tooling_path], repo_root=root)
+        assert selection.mode == tiers.MODE_INCREMENTAL
+        assert selection.test_paths == expected_guards
+
+    assert tiers.local_guard_fallback_tests(repo_root=root) == expected_guards
 
 
 def test_exempt_paths_and_mixed_changes(ast_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -307,10 +336,10 @@ def test_exempt_paths_and_mixed_changes(ast_repo: Path, monkeypatch: pytest.Monk
     assert mixed_incremental.test_paths == ("tests/unit/test_base_direct.py",)
 
     mixed_unknown = tiers.classify_change_paths(
-        ["docs/guide.md", "tests/unit/test_base_direct.py", "justfile"], repo_root=ast_repo
+        ["docs/guide.md", "tests/unit/test_base_direct.py", "pytest.ini"], repo_root=ast_repo
     )
     assert mixed_unknown.mode == tiers.MODE_FULL
-    assert "justfile" in mixed_unknown.unknown_paths
+    assert "pytest.ini" in mixed_unknown.unknown_paths
 
     monkeypatch.setenv(tiers.FRONTEND_PATTERNS_ENV_VAR, "[invalid")
     invalid_regex = tiers.classify_change_paths(["frontend-admin/src/App.tsx"], repo_root=ast_repo)

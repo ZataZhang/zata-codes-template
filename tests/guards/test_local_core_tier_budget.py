@@ -74,6 +74,8 @@ def test_local_recipes_use_shared_ast_plan_and_explicit_files() -> None:
     assert "JUST_LOCAL_TEST_TARGET" not in test_block
     assert "test-core-refresh" not in shared_text
     assert "test-tier-report" not in shared_text
+    assert 'plan_mode="full"' in test_block
+    assert 'plan_mode="real"' in test_block
 
 
 def test_conftest_compat_flag_does_not_merge_core_set_file() -> None:
@@ -131,6 +133,8 @@ def test_nightly_schedule_dispatch_precheck_and_failure_report_contract() -> Non
     cron_entries = [entry["cron"] for entry in triggers["schedule"]]
     assert cron_entries == ["0 19 * * *"]
     assert triggers["workflow_dispatch"]["inputs"]["run_full_suite"]["type"] == "boolean"
+    concurrency_group = str(workflow["concurrency"]["group"])
+    assert "github.event_name" in concurrency_group
 
     jobs = workflow["jobs"]
     precheck = jobs["nightly-precheck"]
@@ -149,6 +153,8 @@ def test_nightly_schedule_dispatch_precheck_and_failure_report_contract() -> Non
     assert "nightly-precheck" in report_job["needs"]
     assert report_job["permissions"]["issues"] == "write"
     report_condition = report_job["if"]
+    assert "always()" in report_condition
+    assert "failure()" in report_condition
     for event_name in ("push", "schedule", "workflow_dispatch"):
         assert event_name in report_condition
     assert "pull_request" not in report_condition

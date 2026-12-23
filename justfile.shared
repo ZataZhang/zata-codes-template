@@ -1383,7 +1383,7 @@ test-changed:
         --summary-file "$plan_tmp_dir/summary.md")"
     cat "$plan_tmp_dir/summary.md"
     if [ "$plan_mode" = "full" ]; then
-        echo "ERROR: 影响范围无法收窄，本地不回退固定核心名单；请执行 just test all。" >&2
+        echo "ERROR: 影响范围无法收窄，无法给出窄增量列表；just test 将本地跑守卫兜底、远程 CI 跑全量，如需本地全量请执行 just test all。" >&2
         exit 2
     fi
     if [ "$plan_mode" = "skip" ]; then
@@ -1471,8 +1471,9 @@ test type="local": _check-completion
         exit 0
     fi
 
-    # 本地档先算一次 AST 计划：未知影响在 lint 前就明确提示 `just test all` 并非零退出，
-    # 既不回退固定核心名单也不写提交标记。禁止把空文件列表交给 pytest 变成全目录运行。
+    # 本地档先算一次 AST 计划：未知影响不回退固定核心名单也不强跑全量，
+    # 若仓库存在 tests/guards/ 守卫测试则本地跑守卫兜底、全量交由远程 CI；
+    # 仅在连守卫测试都不存在（files.txt 为空）时提示 `just test all` 并退出 2。
     plan_tmp_dir=""
     plan_mode="incremental"
     if [ "{{type}}" = "local" ]; then
@@ -1483,8 +1484,8 @@ test type="local": _check-completion
             --files-file "$plan_tmp_dir/files.txt" \
             --summary-file "$plan_tmp_dir/summary.md")"
         cat "$plan_tmp_dir/summary.md"
-        if [ "$plan_mode" = "full" ]; then
-            echo "ERROR: 影响范围无法收窄，本地不隐式回退固定核心名单。" >&2
+        if [ "$plan_mode" = "full" ] && [ ! -s "$plan_tmp_dir/files.txt" ]; then
+            echo "ERROR: 影响范围无法收窄且当前仓库无 tests/guards/ 守卫测试，本地不隐式回退固定核心名单。" >&2
             echo "       请执行 just test all 运行全量；通过后本入口才会写入有效提交标记。" >&2
             exit 2
         fi
@@ -1571,7 +1572,12 @@ test type="local": _check-completion
             echo "ERROR: 增量模式未选出任何测试文件，拒绝空参数落入 pytest 全目录。" >&2
             exit 2
         fi
-        echo "🔍 本地 AST 增量测试：单次 pytest 执行 ${#selected_tests[@]} 个关联测试文件"
+        if [ "$plan_mode" = "full" ]; then
+            echo "⚠️  影响范围无法收窄，本地不跑全量也不回退固定核心名单；本次运行 ${#selected_tests[@]} 个守卫测试兜底，全量交由远程 CI（如需本地全量请执行 just test all）。"
+            plan_mode="guards-fallback"
+        else
+            echo "🔍 本地 AST 增量测试：单次 pytest 执行 ${#selected_tests[@]} 个关联测试文件"
+        fi
         "${with_timeout[@]}" "$pytest_timeout_seconds" \
             uv run pytest "${selected_tests[@]}" "$pytest_verbosity_flag" \
             -m "not slow and not real_api and not redis" \
@@ -1594,6 +1600,13 @@ test type="local": _check-completion
 
     # Write flag after tests pass (or explicit exempt skip with lint green), binding
     # branch, HEAD, effective test tree, policy version (line 4) and run mode (line 5).
+    # `just test all` / `just test real` 不走 local-plan，必须单独写入真实模式，
+    # 避免全量通过后第 5 行仍停留在默认的 incremental。
+    if [ "{{type}}" = "all" ]; then
+        plan_mode="full"
+    elif [ "{{type}}" = "real" ]; then
+        plan_mode="real"
+    fi
     branch_name="$(quality_branch_name)"
     head_hash="$(quality_head_hash)"
     test_tree="$(quality_effective_tree working test)"

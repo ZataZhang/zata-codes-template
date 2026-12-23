@@ -127,7 +127,7 @@
 | CI 增量档 | ci.yml `Run incremental test suite`（`mode == 'incremental'`） | 同上，按 PR `HEAD^1` 或 push `before..after` 计算 | PostgreSQL / MySQL matrix 各自单次启动 pytest，只跑选中文件 |
 | CI 常规全量 | ci.yml `Run full test suite`（`mode == 'full'`） | `not slow and not real_api and not redis` 全集 + JUnit | 未知影响当次回退、按需 Nightly、手动 `run_full_suite=true` 触发，跑后执行成本棘轮 |
 | 明确免测 | `mode == 'skip'` | 不启动 pytest | 本地 `just test` 在 lint 通过后写带原因提交标记；CI 保留文档/前端构建/E2E/冒烟 |
-| 本地手动全集 | `just test all` | `-m ''`（含 slow / real_api / redis） | 本地全量验证入口；未知影响时本地提示执行它，通过后刷新提交标记 |
+| 本地手动全集 | `just test all` | `-m ''`（含 slow / real_api / redis） | 本地全量验证入口；需要本地提前跑全量时手动执行，通过后刷新提交标记 |
 
 **本机与 CI 的墙钟不可互比**：成本棘轮秒数上限只在 CI 强制（见「全量档成本棘轮」）。CI 增量档与
 Nightly 全量档都由真实 PostgreSQL / MySQL 服务矩阵执行，双库全量与棘轮在每日有新提交的 Nightly
@@ -162,10 +162,12 @@ AST 依赖图规则：
   仅当**全部**原始改动路径都明确免测（或差异为空）时返回 `skip`；免测路径与可映射路径混合时走增量。
 - **可映射增量**：`tests/**/test_*.py` 直接入选；`src/` 与测试辅助 `.py` 走 AST 传递闭包；
   子目录 `tests/<subpkg>/conftest.py` 纳入该子目录（含嵌套）全部测试；`alembic/`、`alembic.ini`
-  映射迁移相关守卫测试；`hooks/`、`scripts/` 取 AST 关联测试与按脚本词干匹配的守卫测试并集。
+  映射迁移相关守卫测试；工具链与工作流配置（`justfile`、`justfile.shared`、`.kedacode.toml`、
+  `.github/workflows/`）映射到 `tests/guards/` 守卫测试；`hooks/`、`scripts/` 取 AST 关联测试与
+  按脚本词干匹配的守卫测试并集，未命中具体守卫时回退 `tests/guards/` 全部守卫测试。
   只要任一非免测路径未映射到测试，整个计划判未知，不做部分增量放行。
-- **未知影响（返回 `full`）**：全局配置 `tests/conftest.py`（含根 `conftest.py`）、`pytest.ini`、
-  `pyproject.toml`、`uv.lock`、`.pre-commit-config.yaml`、`.github/workflows/`；基线缺失/补拉或解析失败；
+- **未知影响（返回 `full`）**：全局 Python 运行时配置 `tests/conftest.py`（含根 `conftest.py`）、
+  `pytest.ini`、`pyproject.toml`、`uv.lock`、`.pre-commit-config.yaml`；基线缺失/补拉或解析失败；
   变更文件语法错误；无映射命中的非免测路径（含完全无测试调用方的新模块）；以及非 `skip` 但选中测试集为空的兜底。
 
 本地行为细则：
@@ -173,14 +175,18 @@ AST 依赖图规则：
 - `just test` 增量命中时只做一次 pytest 调用，显式传入全部选中的测试文件路径与
   `-m "not slow and not real_api and not redis"`，绝不把空参数交给 pytest（意外收集 0 条以退出码 5 失败处理）。
 - `just test` 明确免测时跳过 pytest、打印免测原因，在 lint 通过后写入带原因的提交标记。
-- `just test` 或 `just test-changed` 遇到未知影响时，不隐式回退固定核心名单、不写入/刷新提交标记，
-  打印未覆盖原因并提示运行 `just test all`，以退出码 **2** 结束。`just test all` 全量通过后正常刷新标记。
-- `just test-changed` 与 `just test` 共用同一次选集结果（无预算截断），免测时打印原因退出 0 且不写标记。
+- `just test` 遇到未知影响时，不隐式回退固定核心名单，也不在本地强跑可能长达数分钟的全量：若仓库存在
+  `tests/guards/` 守卫测试，打印提示并运行 `tests/guards/` 作为本地快速兜底，全量责任留给远程 CI，
+  通过后写入标记（第 5 行记录 `guards-fallback`）；仅当仓库连守卫测试都不存在时退出 **2** 并提示执行
+  `just test all`。需要本地提前跑全量时可随时手动执行 `just test all`。
+- `just test-changed` 与 `just test` 共用同一次选集结果（无预算截断），免测时打印原因退出 0 且不写标记；
+  遇到未知影响时明确提示影响面无法收窄并以退出码 **2** 退出。
 
 ### 提交门禁与本地标记语义
 
 `check-test-flag` 校验 `.last_tested_commit` 的前三行（分支、HEAD、test 有效 tree），与旧版一致；
-`just test` 自身额外校验第 4 行选集策略版本（当前 `ast-incremental-v1`）和第 5 行模式：
+`just test` 自身额外校验第 4 行选集策略版本（当前 `ast-incremental-v2`）。第 5 行记录本次运行模式
+（`incremental` / `skip` / `guards-fallback` / `full` / `real`），供人工核对，不参与同树快路径判定：
 
 - 同树快路径要求分支、HEAD、有效 test tree 与策略版本全部匹配；旧核心档写入的无版本标记不会误命中新入口。
 - 测试标记命中时跳过 pytest；`.last_linted_commit` 命中时跳过 lint 前置。本地 pytest 默认 `-q`，
@@ -207,12 +213,14 @@ AST 依赖图规则：
 - `mode == 'full'`：当次运行常规全量 `Run full test suite`（产出 JUnit 并运行 `check_test_budget.py
   --enforce-seconds`）。未知影响不会导致 CI 失败，而是当次跑全量。
 - `main` 推送（增量或全量）失败继续触发 `report-main-failure` 自动创建或追加「main CI 失败」Issue；
-  按需 Nightly 与手动 `workflow_dispatch` 失败也走同一告警 job。PR 失败在 PR checks 中直接可见。
+  按需 Nightly 与手动 `workflow_dispatch` 失败也走同一告警 job。该 job 使用 `always() && failure()`，
+  避免 `nightly-precheck` 失败导致下游 skipped 时告警被一并跳过。PR 失败在 PR checks 中直接可见。
 
 ### 按需 Nightly 双库全量与手动全量
 
 - `.github/workflows/ci.yml` 声明 `schedule`（`0 19 * * *` UTC，北京时间次日 03:00）与
-  `workflow_dispatch` 布尔输入 `run_full_suite`（默认 `true`）。
+  `workflow_dispatch` 布尔输入 `run_full_suite`（默认 `true`）。concurrency group 含
+  `github.event_name`，避免 Nightly 与 `main` push 因共用 `refs/heads/main` 互相取消。
 - `nightly-precheck` job 在每次运行最前面执行（仅标准库 `urllib` REST 查询，不依赖 `gh`，job
   `permissions` 声明 `actions: read`）：仅当事件为 `schedule` 时，查询同一 workflow（`ci.yml`）在
   默认分支上最近一次 `event=schedule`、`status=success` 运行的 `head_sha`，与当前 `github.sha` 比较：
