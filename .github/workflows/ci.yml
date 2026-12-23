@@ -167,9 +167,9 @@ jobs:
           - database: MySQL
             database_url: mysql+pymysql://root:root@localhost:3306/app_database
     services:
-      # 两个服务与 job matrix 对应：每个 matrix job 对自己的数据库运行迁移和测试。
+      # 空镜像让 Actions 跳过另一种数据库。两条矩阵任务各自保留迁移和测试。
       postgres:
-        image: postgres:17-alpine
+        image: ${{ matrix.database == 'PostgreSQL' && 'postgres:17-alpine' || '' }}
         env:
           POSTGRES_DB: app_database
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -181,7 +181,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       mysql:
-        image: mysql:8.4
+        image: ${{ matrix.database == 'MySQL' && 'mysql:8.4' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: app_database
@@ -258,6 +258,15 @@ jobs:
             --files-file "$RUNNER_TEMP/ci-test-files.txt" \
             --summary-file "$RUNNER_TEMP/ci-test-summary.md"
 
+      - name: Restore main test count
+        if: steps.test_tier.outputs.mode == 'full' || steps.test_tier.outputs.mode == 'incremental'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-full-test-count
+          key: full-test-count-v1-${{ matrix.database }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: full-test-count-v1-${{ matrix.database }}-
+
       - name: Run incremental test suite
         if: steps.test_tier.outputs.mode == 'incremental'
         env:
@@ -273,7 +282,19 @@ jobs:
           fi
           echo "本次增量关联测试（${#selected_tests[@]} 个文件，单次 pytest 批次）："
           printf '  %s\n' "${selected_tests[@]}"
-          uv run pytest "${selected_tests[@]}" -v -m "not slow and not real_api and not redis"
+          uv run pytest "${selected_tests[@]}" -v -m "not slow and not real_api and not redis" \
+            --junit-xml="$RUNNER_TEMP/ci-incremental.xml"
+
+      - name: Report incremental test results
+        # 即使用例失败也展示已有 JUnit，统计失败不会覆盖 pytest 的结论。
+        if: ${{ !cancelled() && steps.test_tier.outputs.mode == 'incremental' }}
+        continue-on-error: true
+        env:
+          TEST_COUNT_CACHE: .ci-full-test-count
+        run: >-
+          python scripts/shared/testing/check_test_budget.py
+          --incremental-plan "$RUNNER_TEMP/ci-test-plan.json"
+          --junit-xml "$RUNNER_TEMP/ci-incremental.xml"
 
       - name: Run full test suite
         if: steps.test_tier.outputs.mode == 'full'
@@ -375,15 +396,6 @@ jobs:
 
           print("prefixes={} live={} keep={} deleted={}".format(PREFIXES, len(live), KEEP, deleted))
           PY
-
-      - name: Restore main test count
-        if: steps.test_tier.outputs.mode == 'full'
-        continue-on-error: true
-        uses: actions/cache/restore@v4
-        with:
-          path: .ci-full-test-count
-          key: full-test-count-v1-${{ matrix.database }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: full-test-count-v1-${{ matrix.database }}-
 
       - name: Check full-tier test budget
         # 棘轮只对全量档（未知回退 / Nightly / 手动全量）的 junit 有意义，增量与跳过步骤不触发。

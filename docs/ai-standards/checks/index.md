@@ -15,6 +15,7 @@
 | 宿主 SDK、弹窗、iframe、WebView、Worker、测试替身 | [运行环境能力差异](engineering/runtime.md) | RUNTIME-001 调用环境与替身能力 |
 | 文件预览、编码、序列化、命令输出、网关或消息大小限制 | [跨层传输限制](reliability/transport.md) | TRANSPORT-001 编码后的传输完整性 |
 | 测试缓存共享、按路径选择 CI 测试 | [增量测试与专项覆盖](engineering/test-selection.md) | TEST-001 环境切换、002 专项覆盖与回退 |
+| 自托管 CI 排队、同机并发、服务容器占满磁盘 | [自托管 Runner 排队与资源隔离](engineering/self-hosted-runners.md) | RUNNER-001 等待与执行、002 并发隔离、003 临时卷回收 |
 
 ## 设计原则
 

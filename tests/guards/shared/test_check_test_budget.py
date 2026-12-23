@@ -208,3 +208,32 @@ def test_unconfigured_project_reports_locally_but_requires_a_budget_for_ci(
         with pytest.raises(SystemExit) as failure:
             budget_script.main([*arguments[2:], *flags])
         assert failure.value.code == 2
+
+
+@pytest.mark.parametrize("baseline", ["80", None, "0", "-1", "invalid"])
+def test_incremental_report_never_updates_full_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, baseline: str | None
+) -> None:
+    """超出全量预算也只报告增量统计，基线缺失或损坏时不伪造比例。"""
+    _write_inputs(tmp_path, tests=20, seconds=200.25)
+    plan = tmp_path / "plan.json"
+    plan.write_text(
+        json.dumps({"mode": "incremental", "test_paths": ["test_one.py", "test_two.py"]}),
+        encoding="utf-8",
+    )
+    cache_path = tmp_path / "count"
+    if baseline is not None:
+        cache_path.write_text(baseline, encoding="utf-8")
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("TEST_COUNT_CACHE", str(cache_path))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    args = ["--incremental-plan", str(plan), "--junit-xml", str(tmp_path / JUNIT_FILE_NAME)]
+    assert budget_script.main(args) == 0
+    report = summary.read_text(encoding="utf-8")
+    for expected in ("增量测试实测", "2 个测试文件", "20 条", "200.25s", "跳过 1"):
+        assert expected in report
+    assert ("20 / 80 = 25.0%" if baseline == "80" else "暂无有效基线") in report
+    assert (cache_path.read_text(encoding="utf-8") if cache_path.exists() else None) == baseline
+    with pytest.raises(SystemExit) as conflict:
+        budget_script.main([*args, "--enforce-seconds"])
+    assert conflict.value.code == 2
