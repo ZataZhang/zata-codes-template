@@ -1,4 +1,6 @@
 name: CI
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('CI PR #{0} base {1}', github.event.number, github.event.pull_request.base.sha) || format('CI {0} {1}', github.event_name, github.sha) }}
 
 on:
   pull_request:
@@ -42,11 +44,31 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
+      verified: ${{ steps.reuse.outputs.verified }}
       should_run: ${{ steps.nightly.outputs.should_run }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify successful PR checks for this main tree
+        id: reuse
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: >-
+          python3 scripts/shared/testing/verified_pr.py
+          'Nightly head_sha precheck'
+          'Alembic heads'
+          'Frontend Build'
+          'Validate Template (PostgreSQL)'
+          'Validate Template (MySQL)'
+          'Playwright E2E (no-auth)'
 
       - name: Compare last successful Nightly head_sha with current main HEAD
         id: nightly
@@ -59,6 +81,7 @@ jobs:
           python3 scripts/shared/testing/test_tiers.py nightly-check
           --workflow-file ci.yml
           --branch "${{ github.event.repository.default_branch || 'main' }}"
+
 
   alembic-heads:
     name: Alembic heads
@@ -83,8 +106,8 @@ jobs:
 
   frontend-build:
     name: Frontend Build
-    needs: [nightly-precheck]
-    if: ${{ needs.nightly-precheck.outputs.should_run == 'true' }}
+    needs: [nightly-precheck, alembic-heads]
+    if: ${{ needs.nightly-precheck.outputs.should_run == 'true' && needs.nightly-precheck.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     # 异常挂起时自动失败，避免吃满默认 6 小时上限并烧掉托管分钟配额
     timeout-minutes: 15
@@ -149,8 +172,8 @@ jobs:
 
   validate-template:
     name: Validate Template (${{ matrix.database }})
-    needs: [nightly-precheck]
-    if: ${{ needs.nightly-precheck.outputs.should_run == 'true' }}
+    needs: [nightly-precheck, alembic-heads]
+    if: ${{ needs.nightly-precheck.outputs.should_run == 'true' && needs.nightly-precheck.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # job 级 permissions 会整体替换 workflow 级声明，所以 contents:read 要重写。
@@ -422,8 +445,8 @@ jobs:
 
   e2e:
     name: Playwright E2E (no-auth)
-    needs: [nightly-precheck]
-    if: ${{ needs.nightly-precheck.outputs.should_run == 'true' }}
+    needs: [nightly-precheck, alembic-heads]
+    if: ${{ needs.nightly-precheck.outputs.should_run == 'true' && needs.nightly-precheck.outputs.verified != 'true' }}
     # 默认在 26.04 上验证，手动运行可选择 24.04 做兼容性对照。
     runs-on: ${{ inputs.e2e_runner || 'ubuntu-26.04' }}
     timeout-minutes: 20
@@ -539,7 +562,7 @@ jobs:
     name: Report main CI failure
     # main 推送增量/回退全量失败、Nightly 全量失败或手动全量失败都必须有人看见；
     # 已有未关闭的同名 Issue 时只追加评论，不重复开。PR 失败在 PR checks 直接可见。
-    needs: [nightly-precheck, frontend-build, validate-template, e2e]
+    needs: [nightly-precheck, alembic-heads, frontend-build, validate-template, e2e]
     # needs 中任一 job 失败时，其余未跑完的 job 会被标成 skipped；不加 always()
     # 时本告警 job 也会被跳过，Nightly 预检失败就不会开 Issue。
     if: ${{ always() && failure() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
