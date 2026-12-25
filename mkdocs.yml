@@ -87,6 +87,8 @@ nav:
       - ZView 目录导航、文件预览、Diff 与 Git Log: guides/file-viewer.md
       - zview 品牌标识: guides/zview-branding.md
       - PRD Skill 指南: guides/prd-skill.md
+      - GitHub Issue 提交与分流: guides/github-issues.md
+      - GitHub 推送与 PR 合并: guides/pr-merge.md
       - PR 交付与 Worktree 隔离: guides/ai-pr.md
       - Agent 数据集构建: guides/agent-dataset.md
       - Review Workflow: guides/review-workflow.md

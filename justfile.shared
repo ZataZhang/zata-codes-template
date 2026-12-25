@@ -1705,3 +1705,34 @@ seed-dev *args:
         exit 1
     fi
     uv run python "$seed_script" {{args}}
+
+# 按模板 CI 检查结果合并已有 PR
+[positional-arguments]
+pr-merge *args:
+    @uv run python scripts/shared/github/pr_merge.py "$@"
+
+# 安装本仓库的 main 防误推钩子，保留已有的自定义钩子
+install-push-guard:
+    #!/bin/sh
+    set -eu
+    if git config --get core.hooksPath >/dev/null; then
+        echo "Custom core.hooksPath detected. Integrate hooks/shared/pre-push manually." >&2
+        exit 1
+    fi
+    target=$(git rev-parse --git-path hooks/pre-push)
+    if [ -L "$target" ] || [ -e "$target" ]; then
+        if [ ! -L "$target" ] && [ -f "$target" ] && cmp -s hooks/shared/pre-push "$target"; then
+            chmod +x "$target"
+            exit 0
+        fi
+        echo "Existing pre-push hook left unchanged. Integrate hooks/shared/pre-push manually." >&2
+        exit 1
+    fi
+    mkdir -p "$(dirname "$target")"
+    install -m 755 hooks/shared/pre-push "$target"
+    echo "Installed $target"
+
+# 预览缺失的协作标签，显式传入 --apply 才创建
+[positional-arguments]
+github-labels *args:
+    @uv run python scripts/shared/github/labels.py "$@"

@@ -1,0 +1,34 @@
+name: PR metadata
+run-name: PR metadata for ${{ github.event.pull_request.number }}
+
+on:
+  pull_request_target:
+    types: [opened, reopened, edited, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+concurrency:
+  group: pr-metadata-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # 只加载默认分支中的检查脚本，不检出或运行 PR 分支的代码。
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/build
+            scripts/shared/github
+      - name: Check title, description and type label
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.shared.github.pr_metadata
