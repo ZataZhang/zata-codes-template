@@ -415,7 +415,12 @@ _is_upstream_owned() {
         tests/playwright-e2e/playwright.config.ts) return 1 ;;
         # Shared justfile recipes (the project-private justfile imports this)
         justfile.shared) return 0 ;;
-        # PR 交付命令依赖这两份互相链接的共享指南；其他项目文档仍归项目所有。
+        # GitHub 协作入口按文件列出，保留项目自己的其他工作流和模板。
+        docs/guides/github-issues.md|docs/guides/pr-merge.md) return 0 ;;
+        .github/pull_request_template.md|.github/workflows/pr-metadata.yml) return 0 ;;
+        .github/ISSUE_TEMPLATE/01-bug.md|.github/ISSUE_TEMPLATE/02-feature.md) return 0 ;;
+        .github/ISSUE_TEMPLATE/03-refactor.md|.github/ISSUE_TEMPLATE/04-task.md) return 0 ;;
+        tests/unit/test_pr_merge.py|tests/unit/test_pr_metadata.py|tests/unit/test_github_setup.py) return 0 ;;
         docs/guides/ai-pr.md|docs/guides/agent-dataset.md) return 0 ;;
         # Shared shell / Python / bash utilities shipped with the template
         scripts/shared/*) return 0 ;;
