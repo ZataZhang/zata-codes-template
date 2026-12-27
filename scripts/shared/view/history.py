@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import revisions
 import workspace
 import workspace_read
 
@@ -343,12 +344,15 @@ def build_git_commit_payload(
 
     Args:
         repository_root (Path): 被查看仓库的根目录。
-        requested_commit_hash (str): 提交的完整 SHA-1 或 SHA-256 哈希。
+        requested_commit_hash (str): 提交的短哈希或完整哈希。
 
     Returns:
         workspace_read.WorkspacePayload: 含作者、提交说明、父提交与文件状态的应答。
     """
-    commit_metadata = _read_commit_metadata(repository_root, requested_commit_hash)
+    commit_hash = requested_commit_hash.lower()
+    if not _COMMIT_HASH_PATTERN.fullmatch(commit_hash):
+        commit_hash = revisions.resolve_commit_hash(repository_root, commit_hash) or ""
+    commit_metadata = _read_commit_metadata(repository_root, commit_hash)
     if commit_metadata is None:
         return workspace_read.build_refusal_payload(404, "未找到该 Git 提交。")
 
