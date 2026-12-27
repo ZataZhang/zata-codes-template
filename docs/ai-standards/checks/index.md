@@ -5,14 +5,16 @@
 | 改动线索 | 主题 | 按风险选择 |
 |---|---|---|
 | 端点、SDK、上传、下载链接、过期回收 | [S3 兼容对象存储](storage/s3.md) | S3-001 寻址、002 校验、003 签名、004 清理 |
-| 重试、扣费、消息投递、外部超时、任务中断、并发刷新、可选字段异常、批量部分成功、进程内会话记忆与旁路动作 | [重试与故障恢复](reliability/recovery.md) | RECOVERY-001 进展、002 幂等、003 未知结果、004 恢复、005 失败摘要、006 修改重试目标、007 可选字段降级、008 并发刷新、009 会话续传、010 记忆回填与旁路同步、011 发布服务离线 |
+| 重试、扣费、消息投递、外部超时、任务中断、并发刷新、异步目标切换、可选字段异常、批量部分成功、进程内会话记忆与旁路动作 | [重试与故障恢复](reliability/recovery.md) | RECOVERY-001 进展、002 幂等、003 未知结果、004 恢复、005 失败摘要、006 修改重试目标、007 可选字段降级、008 刷新与目标切换、009 会话续传、010 记忆回填与旁路同步、011 发布服务离线 |
 | 迁移脚本、分支合并、旧数据、数据库方言、应用启动升级或迁移日志配置 | [Alembic 数据库迁移](database/alembic.md) | ALEMBIC-001 迁移链、002 数据兼容、003 宿主日志 |
+| 确认框迁移、桌面宿主替换同步确认 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-004 取消与写入时序 |
 | 删除组件、替换实现、迁移入口、删除回归测试 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-001 原有职责的去向 |
 | 生成测试凭据、复用服务或切换测试目标 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-002 凭据与目标一致 |
+| 外部调用、异常与连接清理日志 | [外部错误与日志](engineering/external-error-logging.md) | LOG-001 外部错误回显 |
 | 项目复制、发布包裁剪、依赖排除 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-003 产物独立运行 |
 | 正则拦截口语、关键词白名单、业务词或 Skill ID 硬编码分支 | [禁止硬编码意图与业务分支](engineering/intent-hardcoding.md) | HARDCODE-001 禁止正则穷举与业务硬编码 |
 | 多层配置、范围切换、继承与覆盖 | [配置读写范围](engineering/configuration-scope.md) | CONFIG-001 保存与回读隔离 |
-| 宿主 SDK、弹窗、iframe、WebView、Worker、测试替身 | [运行环境能力差异](engineering/runtime.md) | RUNTIME-001 调用环境与替身能力 |
+| 宿主 SDK、弹窗、iframe、WebView、Worker、测试替身、后台子进程与控制终端 | [运行环境能力差异](engineering/runtime.md) | RUNTIME-001 调用环境与替身能力、002 后台子进程 stdin 与控制终端隔离 |
 | 文件预览、编码、序列化、命令输出、网关或消息大小限制 | [跨层传输限制](reliability/transport.md) | TRANSPORT-001 编码后的传输完整性 |
 | 测试缓存共享、按路径选择 CI 测试 | [增量测试与专项覆盖](engineering/test-selection.md) | TEST-001 环境切换、002 专项覆盖与回退 |
 | 自托管 CI 排队、同机并发、服务容器占满磁盘 | [自托管 Runner 排队与资源隔离](engineering/self-hosted-runners.md) | RUNNER-001 等待与执行、002 并发隔离、003 临时卷回收 |
