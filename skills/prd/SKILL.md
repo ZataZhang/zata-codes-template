@@ -37,6 +37,14 @@ The default recommendation must be the smallest change that cleanly solves the p
 
 ---
 
+### Keep acceptance criteria stable through delivery
+
+Before implementation, reconcile the canonical PRD with the approved request. For legacy prose, preserve each obligation, owner, and exception. Clarify how to observe it in the verification plan before the first test. When the PRD is editable, record any clarification in its Change Log. Respect a runner-owned or locked baseline. Never infer new scope from a newer template.
+
+For each rv-id, connect the expected behavior to an entry point, allowed substitutes, observations and evidence files. For durable state, specify what a fresh reader must see and how to compare it with the action log. Identify human-only checks separately. Record the PRD revision or a snapshot of the relevant criteria in the plan.
+
+If a requirement changes, record the reason, affected IDs and approval for scope changes. Update the plan before retesting, reverify affected results independently and retain evidence whose assumptions still hold. At archive, record status, evidence and reconciliation only. Do not migrate the template or change acceptance criteria during closeout. Follow the existing blocked-validation path for unresolved items.
+
 ## Workflow
 
 ### Phase 0: Rewrite The Request As An Implementable Claim

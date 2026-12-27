@@ -188,6 +188,16 @@ MODEL_API_KEY=${{vault.prod-openbao.prod/my-app/runtime:MODEL_API_KEY}}
 注意事项：
 
 - **轮换需重新部署**：OpenBao 中的值更新后，在 Dokploy 重新部署才会生效；Nacos 配置变更按上节说明重启进程。
+  轮换数据库密码或 Nacos 读取密码按「先新增、再切换、最后废弃」执行：先在数据库或 Nacos 侧新增密码（或新账号）并保留旧凭据，
+  再更新 OpenBao 并重新部署，确认所有实例已用新值建立连接后，最后废弃旧凭据。不要先改服务端密码再更新 OpenBao，
+  否则两步之间应用会因旧凭据失效而连接失败；Nacos 若不支持单账号多密码，用新只读账号完成切换后再删除旧账号。
+- **迁移与值保真**：迁移 `DATABASE_URL`、加密密钥等值时先保持原值，把密码轮换留到独立变更，比较时区分「未设置」与空字符串。
+  Compose 变量插值可能让 `docker compose config` 的展示文本（例如 `$` 的数量）与容器实际收到的值不一致
+  （[Compose 插值规则](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)）。
+  切换前后在内存中比较新旧容器实际环境值的比对结果（只记录是否一致，不打印值），不要按展示文本回头修改 OpenBao。
+- **故障时的行为**：运行中的容器已持有注入的环境变量，OpenBao 暂时不可用或封存（seal）通常不影响其运行，
+  但后续重新部署会因 Dokploy 拉取不到密钥而失败。Nacos 不可达时新进程拒绝启动，已在运行的进程继续使用内存中的配置。
+  本地 `just run` 在映射字段已有非空本地值时不访问 OpenBao，需要取密而 OpenBao 不可达或登录失效时会阻止启动。
 - **网络边界**：Dokploy 服务器需能访问 OpenBao；不要为此把 OpenBao 暴露到公网，应走私网或 WireGuard 等受控通道。
 - **落盘与可见范围**：Compose 部署时 Environment 面板会写成服务器上的 `.env`，取出的值是否落盘以实际部署为准；
   能在服务器执行 `docker inspect` 或管理 Dokploy 的人可以看到注入的值，应按 OpenBao 管理员的标准保护这些入口。

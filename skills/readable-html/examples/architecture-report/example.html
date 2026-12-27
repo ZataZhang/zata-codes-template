@@ -1,0 +1,2186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>城市图书馆跨馆预约体系架构与试点决策报告（虚构案例示范）</title>
+<style>
+  :root {
+    --bg: #f7f5ef;
+    --surface: #ffffff;
+    --surface-alt: #f2efe7;
+    --surface-tint: #eef3fa;
+    --border: #e2ddd2;
+    --border-strong: #c9c2b4;
+
+    --ink: #171d27;
+    --ink-2: #3d4656;
+    --ink-3: #667084;
+
+    --indigo: #1e4478;
+    --indigo-soft: #eef3fa;
+    --indigo-border: #c5d5eb;
+
+    --cinnabar: #b53a27;
+    --cinnabar-soft: #fcf1ee;
+    --cinnabar-border: #e9c2ba;
+
+    --ochre: #966014;
+    --ochre-soft: #fbf4e6;
+    --ochre-border: #e5cfa4;
+
+    --plum: #5b3e7a;
+    --plum-soft: #f4eff9;
+    --plum-border: #d7c7e8;
+
+    --slate-ok: #235c6b;
+    --slate-ok-soft: #ecf5f7;
+    --slate-ok-border: #bddae0;
+
+    --shadow-sm: 0 1px 2px rgba(23, 29, 39, 0.04), 0 4px 12px rgba(23, 29, 39, 0.03);
+    --shadow-md: 0 2px 6px rgba(23, 29, 39, 0.05), 0 12px 28px rgba(23, 29, 39, 0.06);
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+
+    --font-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "SimSun", Georgia, serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    --font-mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, ui-monospace, monospace;
+  }
+
+  [data-theme="dark"] {
+    --bg: #11151c;
+    --surface: #181e28;
+    --surface-alt: #1e2531;
+    --surface-tint: #19263a;
+    --border: #2a3342;
+    --border-strong: #3c485d;
+
+    --ink: #eaedf5;
+    --ink-2: #c2cad8;
+    --ink-3: #8d98ab;
+
+    --indigo: #7ea9e8;
+    --indigo-soft: #17253b;
+    --indigo-border: #2c466e;
+
+    --cinnabar: #f08270;
+    --cinnabar-soft: #2e1918;
+    --cinnabar-border: #612e2a;
+
+    --ochre: #e4b668;
+    --ochre-soft: #2b2214;
+    --ochre-border: #5c4620;
+
+    --plum: #bc9ee0;
+    --plum-soft: #241b30;
+    --plum-border: #4c3966;
+
+    --slate-ok: #76bfd0;
+    --slate-ok-soft: #15282e;
+    --slate-ok-border: #29505c;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-md: 0 4px 18px rgba(0, 0, 0, 0.35);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.7;
+    overflow-x: clip;
+  }
+
+  a {
+    color: var(--indigo);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+
+  code, .mono {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+  }
+
+  code {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.1em 0.38em;
+    color: var(--ink);
+  }
+
+  /* Header & Navigation */
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 24px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .brand {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--indigo);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 4px 0;
+  }
+  .nav-links::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-links a {
+    color: var(--ink-2);
+    font-size: 13px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    white-space: nowrap;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .nav-links a:hover {
+    background: var(--surface-alt);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .nav-links a.active {
+    background: var(--indigo-soft);
+    color: var(--indigo);
+    font-weight: 600;
+  }
+
+  .theme-btn {
+    flex-shrink: 0;
+    background: var(--surface);
+    color: var(--ink-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 5px 11px;
+    font-size: 12px;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  }
+  .theme-btn:hover {
+    border-color: var(--indigo);
+    color: var(--indigo);
+  }
+
+  /* Main Container */
+  .page {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 36px 24px 72px;
+  }
+
+  /* Hero */
+  .hero {
+    margin-bottom: 32px;
+  }
+
+  .kicker-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .kicker {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: var(--indigo);
+    font-weight: 600;
+  }
+
+  .fiction-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ochre);
+    background: var(--ochre-soft);
+    border: 1px solid var(--ochre-border);
+    padding: 2px 10px;
+    border-radius: 999px;
+  }
+
+  h1 {
+    margin: 0 0 14px;
+    font-family: var(--font-serif);
+    font-size: clamp(28px, 3.8vw, 42px);
+    line-height: 1.24;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+
+  .hero-lead {
+    margin: 0 0 20px;
+    max-width: 78ch;
+    font-size: 16px;
+    line-height: 1.72;
+    color: var(--ink-2);
+  }
+
+  .meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+  .meta-bar strong {
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+
+  /* Executive Summary */
+  .exec-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--indigo);
+    border-radius: var(--radius-lg);
+    padding: 26px 28px;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 20px;
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--indigo);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .exec-headline {
+    margin: 0 0 16px;
+    font-family: var(--font-serif);
+    font-size: clamp(19px, 2.2vw, 23px);
+    line-height: 1.48;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .exec-questions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+    margin-bottom: 18px;
+  }
+
+  .exec-q {
+    font-size: 14px;
+    line-height: 1.68;
+    color: var(--ink-2);
+  }
+  .exec-q strong {
+    color: var(--ink);
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .formula-box {
+    background: var(--indigo-soft);
+    border: 1px solid var(--indigo-border);
+    border-radius: var(--radius-md);
+    padding: 14px 18px;
+  }
+
+  .formula-expr {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--indigo);
+    margin-bottom: 6px;
+    word-break: break-word;
+  }
+
+  .formula-desc {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.6;
+  }
+
+  /* Role Entry Cards */
+  .role-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 48px;
+  }
+
+  .role-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 18px 20px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .role-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+  .role-badge.biz { background: var(--ochre-soft); color: var(--ochre); border: 1px solid var(--ochre-border); }
+  .role-badge.prod { background: var(--indigo-soft); color: var(--indigo); border: 1px solid var(--indigo-border); }
+  .role-badge.eng { background: var(--plum-soft); color: var(--plum); border: 1px solid var(--plum-border); }
+
+  .role-card h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    line-height: 1.4;
+    color: var(--ink);
+  }
+  .role-card p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+  .role-card .role-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+  }
+
+  /* Sections */
+  section.report-sec {
+    scroll-margin-top: 72px;
+    margin-bottom: 56px;
+  }
+
+  .sec-head {
+    margin-bottom: 20px;
+  }
+
+  .sec-title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .sec-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--indigo);
+    background: var(--indigo-soft);
+    border: 1px solid var(--indigo-border);
+    padding: 2px 7px;
+    border-radius: 5px;
+    flex-shrink: 0;
+  }
+
+  h2 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(21px, 2.5vw, 27px);
+    line-height: 1.32;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .sec-lead {
+    margin: 0;
+    max-width: 78ch;
+    font-size: 14.5px;
+    color: var(--ink-2);
+  }
+
+  /* Figure Container */
+  .figure-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 22px 24px;
+    box-shadow: var(--shadow-sm);
+    margin: 20px 0 22px;
+  }
+
+  .figure-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .figure-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .figure-sub {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .figure-caption {
+    margin: 14px 0 0;
+    font-size: 12.5px;
+    line-height: 1.62;
+    color: var(--ink-3);
+  }
+  .figure-caption strong {
+    color: var(--ink-2);
+  }
+
+  /* Interactive Filter Bar */
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .filter-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .filter-btn:hover {
+    border-color: var(--indigo);
+    color: var(--indigo);
+  }
+  .filter-btn[aria-pressed="true"] {
+    background: var(--indigo);
+    border-color: var(--indigo);
+    color: #ffffff;
+    font-weight: 600;
+  }
+  [data-theme="dark"] .filter-btn[aria-pressed="true"] {
+    color: #0e141f;
+  }
+
+  /* Diagram 1: 4-Lane Causal Timeline (CSS Grid, Zero Clipping) */
+  .diagram-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 6px;
+  }
+
+  .timeline-grid {
+    min-width: 760px;
+    display: grid;
+    grid-template-columns: 140px repeat(5, minmax(118px, 1fr));
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .tl-time {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-2);
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .tl-time.fault-time {
+    background: var(--cinnabar-soft);
+    border-color: var(--cinnabar-border);
+    color: var(--cinnabar);
+  }
+
+  .tl-lane {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--indigo);
+    border-radius: var(--radius-sm);
+    padding: 10px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .tl-lane span {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--ink-3);
+    margin-top: 2px;
+  }
+  .tl-lane.lane-phys { border-left-color: var(--plum); }
+  .tl-lane.lane-core { border-left-color: var(--ochre); }
+  .tl-lane.lane-idx { border-left-color: var(--indigo); }
+  .tl-lane.lane-app { border-left-color: var(--cinnabar); }
+
+  .tl-cell {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 9px 10px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    transition: opacity 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+  .tl-cell.muted {
+    background: transparent;
+    border-style: dashed;
+    color: var(--ink-3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+  }
+  .tl-cell strong {
+    display: block;
+    font-size: 12.5px;
+    color: var(--ink);
+    margin-bottom: 3px;
+  }
+  .tl-cell.state-ok {
+    background: var(--slate-ok-soft);
+    border-color: var(--slate-ok-border);
+  }
+  .tl-cell.state-warn {
+    background: var(--ochre-soft);
+    border-color: var(--ochre-border);
+  }
+  .tl-cell.state-fail {
+    background: var(--cinnabar-soft);
+    border-color: var(--cinnabar-border);
+  }
+  .tl-cell.state-fail strong {
+    color: var(--cinnabar);
+  }
+  .tl-cell.dimmed {
+    opacity: 0.34;
+  }
+  .tl-cell.focused {
+    box-shadow: 0 0 0 2px var(--cinnabar);
+    border-color: var(--cinnabar);
+  }
+
+  .cause-detail-box {
+    margin-top: 14px;
+    padding: 13px 16px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--indigo);
+    border-radius: var(--radius-sm);
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.65;
+  }
+  .cause-detail-box strong {
+    color: var(--ink);
+  }
+
+  /* Attribution Bar */
+  .stack-bar {
+    display: flex;
+    width: 100%;
+    height: 30px;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    margin: 10px 0 14px;
+  }
+  .stack-seg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    padding: 0 6px;
+  }
+  .seg-a { background: #1e4478; width: 41%; }
+  .seg-b { background: #966014; width: 26%; }
+  .seg-c { background: #5b3e7a; width: 22%; }
+  .seg-d { background: #b53a27; width: 11%; }
+
+  .cause-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .cause-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 15px 17px;
+    transition: border-color 0.18s ease, opacity 0.18s ease;
+  }
+  .cause-card.dimmed {
+    opacity: 0.42;
+  }
+  .cause-card.focused {
+    border-color: var(--indigo);
+    box-shadow: 0 0 0 1px var(--indigo);
+  }
+
+  .cause-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .cause-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .dot-a { background: #1e4478; }
+  .dot-b { background: #966014; }
+  .dot-c { background: #5b3e7a; }
+  .dot-d { background: #b53a27; }
+
+  .cause-pct {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .cause-card p {
+    margin: 0 0 8px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.6;
+  }
+
+  /* Epistemic Badges */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .tag-mech { background: var(--indigo-soft); color: var(--indigo); border: 1px solid var(--indigo-border); }
+  .tag-sim  { background: var(--ochre-soft); color: var(--ochre); border: 1px solid var(--ochre-border); }
+  .tag-phys { background: var(--plum-soft); color: var(--plum); border: 1px solid var(--plum-border); }
+  .tag-warn { background: var(--cinnabar-soft); color: var(--cinnabar); border: 1px solid var(--cinnabar-border); }
+  .tag-ok   { background: var(--slate-ok-soft); color: var(--slate-ok); border: 1px solid var(--slate-ok-border); }
+
+  /* Callout */
+  .callout {
+    border-radius: var(--radius-md);
+    padding: 16px 20px;
+    margin: 20px 0;
+    border: 1px solid var(--cinnabar-border);
+    border-left: 4px solid var(--cinnabar);
+    background: var(--cinnabar-soft);
+  }
+  .callout.info {
+    border-color: var(--indigo-border);
+    border-left-color: var(--indigo);
+    background: var(--indigo-soft);
+  }
+  .callout.ochre {
+    border-color: var(--ochre-border);
+    border-left-color: var(--ochre);
+    background: var(--ochre-soft);
+  }
+  .callout-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 6px;
+  }
+  .callout p {
+    margin: 0;
+    font-size: 13.8px;
+    line-height: 1.68;
+    color: var(--ink-2);
+  }
+
+  /* Tables */
+  .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    margin: 16px 0 20px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 660px;
+    font-size: 13.5px;
+  }
+
+  th {
+    text-align: left;
+    font-weight: 700;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    background: var(--surface-alt);
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    color: var(--ink-2);
+    line-height: 1.58;
+  }
+  tr:last-child td {
+    border-bottom: none;
+  }
+  td strong {
+    color: var(--ink);
+  }
+  tr.rec-row {
+    background: var(--indigo-soft);
+  }
+
+  /* Diagram 2: 3-Column Target Architecture (HTML Grid + Pure Geometric SVG Connectors = ZERO Text Clipping) */
+  .arch-grid {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.02fr) 48px minmax(215px, 0.92fr) 54px minmax(265px, 1.32fr);
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .arch-col-left {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .arch-col-center {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .arch-col-right {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .arch-connector {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+  }
+  .arch-connector svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .arch-mobile-arrow {
+    display: none;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--indigo);
+    padding: 8px 0;
+  }
+
+  .arch-node {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 13px 15px;
+    font-size: 12.8px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+  .arch-node.layer-a {
+    border-color: var(--indigo-border);
+    background: color-mix(in srgb, var(--indigo-soft) 55%, var(--surface));
+  }
+  .arch-node.layer-b {
+    border-color: var(--plum-border);
+    background: color-mix(in srgb, var(--plum-soft) 55%, var(--surface));
+  }
+  .arch-node-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+  .arch-node-sub {
+    font-size: 11.8px;
+    color: var(--ink-3);
+    margin-bottom: 8px;
+  }
+  .arch-list {
+    margin: 0;
+    padding-left: 16px;
+  }
+  .arch-list li {
+    margin-bottom: 3px;
+  }
+  .arch-rule {
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px dashed var(--border-strong);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cinnabar);
+  }
+  .arch-rule.calm {
+    color: var(--plum);
+  }
+
+  .arch-hub {
+    background: var(--surface);
+    border: 2px solid var(--indigo);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+  }
+  .arch-hub-head {
+    background: var(--indigo);
+    color: #ffffff;
+    padding: 10px 14px;
+    text-align: center;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  [data-theme="dark"] .arch-hub-head {
+    color: #0e141f;
+  }
+  .arch-hub-body {
+    padding: 13px 14px;
+    font-size: 12.6px;
+    color: var(--ink-2);
+    line-height: 1.58;
+  }
+  .arch-hub-formula {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--indigo);
+    background: var(--indigo-soft);
+    border: 1px solid var(--indigo-border);
+    border-radius: 5px;
+    padding: 6px 8px;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  .arch-hub-foot {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--indigo);
+    text-align: center;
+    font-weight: 600;
+  }
+
+  .guard-node {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--indigo);
+    border-radius: var(--radius-sm);
+    padding: 10px 13px;
+    font-size: 12.5px;
+    line-height: 1.52;
+    color: var(--ink-2);
+  }
+  .guard-node.g1 { border-left-color: var(--slate-ok); }
+  .guard-node.g2 { border-left-color: var(--indigo); }
+  .guard-node.g3 { border-left-color: var(--ochre); }
+  .guard-node.g4 {
+    border-left-color: var(--cinnabar);
+    border-color: var(--cinnabar-border);
+    background: color-mix(in srgb, var(--cinnabar-soft) 65%, var(--surface));
+  }
+  .guard-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 3px;
+  }
+  .guard-node.g4 .guard-title {
+    color: var(--cinnabar);
+  }
+
+  /* Diagram 3: State Machine SVG */
+  .svg-frame {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .state-svg {
+    width: 100%;
+    min-width: 720px;
+    height: auto;
+    display: block;
+  }
+  .svg-node-rect {
+    fill: var(--surface);
+    stroke: var(--indigo);
+    stroke-width: 1.6;
+  }
+  .svg-node-rect.hold {
+    fill: var(--indigo-soft);
+    stroke: var(--indigo);
+    stroke-width: 2;
+  }
+  .svg-node-rect.ok {
+    fill: var(--slate-ok-soft);
+    stroke: var(--slate-ok);
+  }
+  .svg-node-rect.warn {
+    fill: var(--ochre-soft);
+    stroke: var(--ochre);
+  }
+  .svg-node-rect.fail {
+    fill: var(--cinnabar-soft);
+    stroke: var(--cinnabar);
+  }
+  .svg-node-title {
+    fill: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .svg-node-sub {
+    fill: var(--ink-3);
+    font-family: var(--font-sans);
+    font-size: 11px;
+  }
+  .svg-edge-label {
+    fill: var(--ink-2);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .svg-edge-label.alert {
+    fill: var(--cinnabar);
+  }
+
+  /* Counterexamples Grid */
+  .counter-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+  }
+  .counter-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--ochre);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    font-size: 13.2px;
+    color: var(--ink-2);
+    line-height: 1.6;
+  }
+  .counter-card strong {
+    display: block;
+    color: var(--ink);
+    margin-bottom: 5px;
+    font-size: 13.8px;
+  }
+
+  /* Pilot Phases */
+  .phase-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin: 18px 0 22px;
+  }
+  .phase-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .phase-step {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--indigo);
+    margin-bottom: 6px;
+  }
+  .phase-card h3 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    color: var(--ink);
+  }
+  .phase-card p {
+    margin: 0;
+    font-size: 13.2px;
+    color: var(--ink-2);
+    line-height: 1.62;
+  }
+
+  /* Decision Cards */
+  .decision-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .decision-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 16px 20px;
+    box-shadow: var(--shadow-sm);
+    display: grid;
+    grid-template-columns: 92px 1fr;
+    gap: 8px 18px;
+    align-items: start;
+  }
+  .decision-item.hidden {
+    display: none;
+  }
+  .dec-id-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .dec-id {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .dec-q {
+    font-size: 14.8px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 8px;
+    line-height: 1.45;
+  }
+  .dec-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 16px;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.55;
+  }
+  .dec-meta-grid span.lbl {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-3);
+    margin-bottom: 2px;
+  }
+
+  /* Footer */
+  .report-footer {
+    margin-top: 56px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    font-size: 12.5px;
+    color: var(--ink-3);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px 24px;
+  }
+
+  /* Responsive */
+  @media (max-width: 980px) {
+    .arch-grid {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+    .arch-connector {
+      display: none;
+    }
+    .arch-mobile-arrow {
+      display: block;
+    }
+    .role-grid,
+    .counter-grid,
+    .phase-grid {
+      grid-template-columns: 1fr;
+    }
+    .exec-questions,
+    .cause-cards,
+    .dec-meta-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .header-inner {
+      padding: 0 14px;
+      gap: 10px;
+    }
+    .brand {
+      font-size: 11px;
+    }
+    .page {
+      padding: 24px 14px 56px;
+    }
+    .exec-card,
+    .figure-card {
+      padding: 18px 16px;
+    }
+    .decision-item {
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    .dec-id-col {
+      flex-direction: row;
+      align-items: center;
+    }
+  }
+
+  @media print {
+    :root, [data-theme="dark"] {
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --surface-alt: #f5f5f5;
+      --border: #d4d4d4;
+      --ink: #111111;
+      --ink-2: #333333;
+      --ink-3: #555555;
+    }
+    .site-header, .filter-bar, .theme-btn {
+      display: none !important;
+    }
+    .page {
+      max-width: 100%;
+      padding: 0;
+    }
+    .exec-card, .figure-card, .role-card, .phase-card, .decision-item, .callout {
+      break-inside: avoid;
+      box-shadow: none;
+    }
+    .decision-item.hidden {
+      display: grid !important;
+    }
+  }
+h1{text-wrap:balance}
+@media(max-width:900px){
+.site-header{position:static}.header-inner{height:auto;flex-wrap:wrap;padding-block:10px;gap:6px}
+.nav-links{order:3;flex:1 0 100%;flex-wrap:wrap;justify-content:flex-start}
+.nav-links a{padding:3px 6px;font-size:12px}
+.stack-seg{padding:0}.seg-d span,.seg-c span{display:none}
+}
+@media print{.arch-grid{grid-template-columns:1fr}.arch-connector{display:none}.arch-mobile-arrow{display:block}.timeline-grid{grid-template-columns:1.1fr repeat(5,minmax(0,1fr));gap:4px;min-width:0}.timeline-grid>*{padding:5px;overflow-wrap:anywhere;font-size:11px}.timeline-grid,table,.state-svg{min-width:0!important}.dimmed{opacity:1!important}tr{break-inside:avoid}.figure-card{break-inside:auto}}
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="header-inner">
+    <div class="brand">YANCHENG LIB · ARCH REVIEW</div>
+    <nav class="nav-links" aria-label="章节导航">
+      <a href="#sec-summary" class="active">核心结论</a>
+      <a href="#sec-diagnosis">失败解剖</a>
+      <a href="#sec-evidence">证据边界</a>
+      <a href="#sec-architecture">目标架构</a>
+      <a href="#sec-options">方案权衡</a>
+      <a href="#sec-pilot">试点与回退</a>
+      <a href="#sec-decision">决策清单</a>
+    </nav>
+    <button type="button" class="theme-btn" id="themeToggle" aria-label="切换明暗主题">深色</button>
+  </div>
+</header>
+
+<main class="page">
+
+  <!-- Hero -->
+  <header class="hero" id="sec-summary">
+    <div class="kicker-row">
+      <span class="kicker">跨馆预约试点评审</span>
+      <span class="fiction-pill">虚构案例示意 · 所有馆名、数据与样本均为模拟</span>
+    </div>
+    <h1>手机显示「在架」，为什么约不到书？</h1>
+    <p class="hero-lead">
+      砚城的模拟记录显示，每 100 次跨馆预约约有 14 次失败。其中只有四分之一归因于同步延迟。建议选三家馆，先验证哪些书可以外调，再测试能否在找不到书时换馆履约。
+    </p>
+    <div class="meta-bar">
+      <span>面向读者：<strong>流通业务负责人 · 读者端产品 · 平台研发</strong></span>
+      <span>模拟基线：<strong>186 万册馆藏 / 单季 18,400 次跨馆预约（虚构）</strong></span>
+      <span>遗留核心：<strong>LibCore v4 馆务系统（虚构）</strong></span>
+      <span>文档定位：<strong>架构诊断与试点决策</strong></span>
+    </div>
+  </header>
+
+  <!-- Executive Summary -->
+  <section class="exec-card" aria-label="核心结论先行">
+    <div class="eyebrow">Executive Summary · 核心结论先行</div>
+    <p class="exec-headline">
+      建议先改读者看到的可约状态，再试行跨馆预留。书在系统里没有借出，仍可能只供本馆使用、已被他人翻阅，或不符合取书馆的配送条件。
+    </p>
+
+    <div class="exec-questions">
+      <div class="exec-q">
+        <strong>试点前问题一：业务能否接受「约书目」替代「约指定单本」？</strong>
+        若读者接受同版本的其他复本，馆员找不到书时可以换馆。指定条码、特殊附注或特藏需求仍应保留原选择。改派是否有用，取决于备选馆有书的比例和读者愿意等待的时间。
+      </div>
+      <div class="exec-q">
+        <strong>试点前问题二：研发能否以旁路中台承接并发，而不改旧核心表？</strong>
+        试点增加一份独立的临时预留记录，由馆员扫码后在原系统正式锁书。它可以协调线上请求，但不能阻止同一本书被现场借走。开发投入暂估 6–8 周，另用 6 周验证成效和回退。
+      </div>
+    </div>
+
+    <div class="formula-box">
+      <div class="formula-expr">可约余量 A = max(0, 账面在架 S − 限制外借 P − 已预留 H − 本馆缓冲 B)</div>
+      <p class="formula-desc">
+        <strong>计算口径</strong>　分馆内按同一版本逐册去重，已扣除的保留册不再计入预占。各馆余量最低计为零，再合计可调拨量。数量大于零还需校验读者资格、物流额度和数据时效。
+      </p>
+    </div>
+  </section>
+
+  <!-- Role-based Entry Cards -->
+  <div class="role-grid" aria-label="按角色阅读入口">
+    <article class="role-card">
+      <div>
+        <span class="role-badge biz">业务负责人 · 流通与典藏</span>
+        <h3>保护本馆读者与控制馆员额外工作量</h3>
+        <p>重点核对「热书本馆保留比例」「高流转分馆安全缓冲」和「寻书未果一键改派」机制，判断新流程是否会增加分馆下架核查负担。</p>
+      </div>
+      <div class="role-links">
+        <a href="#sec-diagnosis">看失败归因 →</a>
+        <a href="#sec-options">看方案权衡 →</a>
+        <a href="#sec-decision">拍板 D-01/D-02 →</a>
+      </div>
+    </article>
+
+    <article class="role-card">
+      <div>
+        <span class="role-badge prod">产品负责人 · 读者端体验</span>
+        <h3>把「突发报错」改造成「可预期的履约承诺」</h3>
+        <p>重点关注为何不能继续只展示「在架 / 借出」两态，如何用五态语义、前置资格校验和预计 48h 调拨窗替代冷冰冰的错误码。</p>
+      </div>
+      <div class="role-links">
+        <a href="#sec-diagnosis">看现场时间线 →</a>
+        <a href="#sec-architecture">看防线 ①② →</a>
+        <a href="#sec-decision">拍板 D-03/D-04 →</a>
+      </div>
+    </article>
+
+    <article class="role-card">
+      <div>
+        <span class="role-badge eng">研发负责人 · 架构与集成</span>
+        <h3>旁路解耦旧核、防超卖与灰度回退边界</h3>
+        <p>重点审视双账本软预占 TTL、旧库只读同步延迟容忍度、状态机补偿路径，以及 2 周影子验证如何用真实失败日志校准模型。</p>
+      </div>
+      <div class="role-links">
+        <a href="#sec-evidence">看缓存陷阱 →</a>
+        <a href="#sec-architecture">看系统拓扑 →</a>
+        <a href="#sec-pilot">看试点与回退 →</a>
+      </div>
+    </article>
+  </div>
+
+  <!-- Section 01: Diagnosis -->
+  <section class="report-sec" id="sec-diagnosis">
+    <div class="sec-head">
+      <div class="sec-title-row">
+        <span class="sec-num">01</span>
+        <h2>现状还原：一笔「在架却预约失败」的完整现场解剖</h2>
+      </div>
+      <p class="sec-lead">
+        用同一册虚构图书（《城市更新史》，书目号 <code>ISBN-DEMO-9041</code>，城西分馆条码 <code>BC-W0482</code>）追踪从 13:48 到 14:02:18 四个系统的记录如何出现分歧，再按模拟季度样本归因四类根因。
+      </p>
+    </div>
+
+    <div class="figure-card">
+      <div class="figure-top">
+        <div class="figure-title">图 1 · 读者端「见在架、约失败」四泳道因果时间线（虚构个案还原）</div>
+        <div class="figure-sub">Object Trace · BC-W0482 · 13:48 – 14:02</div>
+      </div>
+
+      <div class="filter-bar" role="group" aria-label="按失败归因高亮时间线">
+        <button type="button" class="filter-btn" data-cause="all" aria-pressed="true">全部视角（4 类叠加）</button>
+        <button type="button" class="filter-btn" data-cause="a" aria-pressed="false">A · 语义折叠 (41%)</button>
+        <button type="button" class="filter-btn" data-cause="b" aria-pressed="false">B · 索引延迟 (26%)</button>
+        <button type="button" class="filter-btn" data-cause="c" aria-pressed="false">C · 物理空窗 (22%)</button>
+        <button type="button" class="filter-btn" data-cause="d" aria-pressed="false">D · 规则静默 (11%)</button>
+      </div>
+
+      <div class="diagram-scroll">
+        <div class="timeline-grid" id="timelineGrid">
+          <!-- Row 0: Time Headers -->
+          <div class="tl-time">系统层 / 时间</div>
+          <div class="tl-time">13:48</div>
+          <div class="tl-time fault-time">13:51 · 事实分裂</div>
+          <div class="tl-time">14:00 · 定时同步</div>
+          <div class="tl-time">14:02:05 · 浏览</div>
+          <div class="tl-time fault-time">14:02:18 · 提交失败</div>
+
+          <!-- Lane 1: Physical World -->
+          <div class="tl-lane lane-phys">分馆物理现场<span>城西分馆 3F 书架</span></div>
+          <div class="tl-cell state-ok" data-causes="all"><strong>书仍在架上</strong>条码 BC-W0482 处于可流通书架，但属于新书 30 天本馆保护名单。</div>
+          <div class="tl-cell state-warn" data-causes="c"><strong>离开书架但未借出</strong>现场读者取书到阅览桌翻阅（或刚投还书箱待扫 RFID），账面无任何事件。</div>
+          <div class="tl-cell muted" data-causes="c">仍在阅览桌 / 分拣车</div>
+          <div class="tl-cell muted" data-causes="c">物理上已不可立即下架</div>
+          <div class="tl-cell state-fail" data-causes="c"><strong>即使放行也寻书失败</strong>馆员按单寻书扑空，只能数小时后人工退单。</div>
+
+          <!-- Lane 2: Legacy Core -->
+          <div class="tl-lane lane-core">旧馆务核心<span>LibCore v4 事务库</span></div>
+          <div class="tl-cell" data-causes="a"><strong>馆藏状态 = 未借出</strong>字段仅记录 <code>status=IN</code>，附加标记 <code>local_only=Y</code> 存于独立策略表。</div>
+          <div class="tl-cell state-warn" data-causes="b"><strong>窗口瞬时借出（路径 B）</strong>若为普通复本，此时可能刚在自助机借出，旧库立即变为 <code>OUT</code>。</div>
+          <div class="tl-cell muted" data-causes="b">旧库已是最新事务态</div>
+          <div class="tl-cell muted" data-causes="all">未被浏览流量查询</div>
+          <div class="tl-cell state-fail" data-causes="a b d"><strong>同步校验触发拦截</strong>此时才联查策略表 + 读者逾期状态 + 当日分馆物流箱余量，直接拒单。</div>
+
+          <!-- Lane 3: Search Index -->
+          <div class="tl-lane lane-idx">检索索引层<span>OPAC 搜索缓存</span></div>
+          <div class="tl-cell" data-causes="a"><strong>字段折叠映射</strong>同步脚本仅拉取 <code>status=IN</code>，忽略本馆保护、修补、分拣等 6 种内部子态。</div>
+          <div class="tl-cell muted" data-causes="b">无感知（等下轮同步）</div>
+          <div class="tl-cell state-warn" data-causes="a b"><strong>发布失真快照</strong>增量任务每 15 分钟跑一次；队列积压或字段裁剪导致仍对外输出「在架」。</div>
+          <div class="tl-cell state-ok" data-causes="a b"><strong>向手机返回「在架」</strong>读缓存耗时 35ms，未校验读者跨馆资格与目标馆物流配额。</div>
+          <div class="tl-cell muted" data-causes="b">缓存仍显示「在架」直至 14:15</div>
+
+          <!-- Lane 4: Reader App -->
+          <div class="tl-lane lane-app">读者手机端<span>市民图书馆小程序</span></div>
+          <div class="tl-cell muted" data-causes="all">尚未打开</div>
+          <div class="tl-cell muted" data-causes="all">尚未打开</div>
+          <div class="tl-cell muted" data-causes="all">尚未打开</div>
+          <div class="tl-cell state-ok" data-causes="a b c d"><strong>看到绿色「在架」按钮</strong>页面呈现「城西分馆 · 在架」，「跨馆预约」按钮高亮可点。</div>
+          <div class="tl-cell state-fail" data-causes="a b c d"><strong>弹窗报错 E-409</strong>仅提示「预约失败，请稍后重试」，无原因解释，无替代分馆推荐。</div>
+        </div>
+      </div>
+
+      <div class="cause-detail-box" id="causeDetailBox">
+        <strong>全貌解读：</strong>点击上方 4 个归因标签可单独追踪每类故障如何穿透四层系统。注意最关键的结构事实：<strong>仅有 B 类（26%）与缓存同步时间有关</strong>；A、C、D 三类合计 74% 即使把缓存改为 0 秒实时直连，依然会导致「看得到、约不到」或「约成功、发不出」。
+      </div>
+
+      <p class="figure-caption">
+        <strong>图示说明：</strong>本图为虚构个案推演，用于说明多系统状态分裂发生的精确位置；路径 B（窗口刚借出）与路径 C（桌边翻阅）为两类典型并发工况，用于比较不同原因，不代表同一复本同时经历两条路径。
+      </p>
+    </div>
+
+    <!-- Attribution Breakdown -->
+    <div class="figure-card">
+      <div class="figure-top">
+        <div class="figure-title">图 2 · 模拟单季跨馆预约失败归因占比（虚构样本）</div>
+        <div class="figure-sub">n = 2,613 失败 / 18,400 提交 · 整体失败率 14.2%（虚构模拟）</div>
+      </div>
+
+      <div class="stack-bar" role="img" aria-label="失败归因构成：语义折叠41%，索引延迟26%，物理空窗22%，规则静默11%">
+        <div class="stack-seg seg-a">A · 41%</div>
+        <div class="stack-seg seg-b">B · 26%</div>
+        <div class="stack-seg seg-c">C<span> · 22%</span></div>
+        <div class="stack-seg seg-d">D<span> · 11%</span></div>
+      </div>
+
+      <div class="cause-cards" id="causeCards">
+        <div class="cause-card" data-cause-card="a">
+          <div class="cause-top">
+            <span class="cause-name"><span class="dot dot-a"></span>A · 状态语义折叠</span>
+            <span class="cause-pct">41% · 约 1,071 次</span>
+          </div>
+          <p>旧库中「仅限馆内阅览、新书 30 天本馆保护、破损待修、预分拣」全被检索层折叠成单一「在架」标签，直到提交才被业务规则拦下。</p>
+          <span class="tag tag-mech">可通过状态映射改善</span>
+        </div>
+
+        <div class="cause-card" data-cause-card="b">
+          <div class="cause-top">
+            <span class="cause-name"><span class="dot dot-b"></span>B · 索引同步延迟</span>
+            <span class="cause-pct">26% · 约 679 次</span>
+          </div>
+          <p>检索索引每 15 分钟增量更新一次。周末热门新书在 15 分钟内被现场自助机借走或被其他读者抢先约走，前端展示尚未刷新。</p>
+          <span class="tag tag-sim">虚构模拟 · 靠软预占缓解</span>
+        </div>
+
+        <div class="cause-card" data-cause-card="c">
+          <div class="cause-top">
+            <span class="cause-name"><span class="dot dot-c"></span>C · 物理—账面空窗</span>
+            <span class="cause-pct">22% · 约 575 次</span>
+          </div>
+          <p>图书处于阅览桌、读者手中或还书箱未扫 RFID。线上提交可能暂时成功，但馆员下架时扑空，造成更糟糕的「数小时后被迫退单」。</p>
+          <span class="tag tag-phys">物理下限 · 靠缓冲+改派兜底</span>
+        </div>
+
+        <div class="cause-card" data-cause-card="d">
+          <div class="cause-top">
+            <span class="cause-name"><span class="dot dot-d"></span>D · 跨馆规则静默否决</span>
+            <span class="cause-pct">11% · 约 288 次</span>
+          </div>
+          <p>读者存在 5 元逾期欠费、跨馆在途已达 3 册上限，或目标分馆当日物流箱满载。浏览页未做前置校验，提交瞬时返回通用错误码。</p>
+          <span class="tag tag-mech">前置校验可减少误报</span>
+        </div>
+      </div>
+
+      <p class="figure-caption">
+        <strong>样本口径</strong>　18,400 次模拟提交中有 2,613 次失败，按首要原因互斥归类。A、B、D 是即时失败，C 是提交后退单。正式试点需核对网关和退单记录。
+      </p>
+    </div>
+  </section>
+
+  <!-- Section 02: Evidence Boundary -->
+  <section class="report-sec" id="sec-evidence">
+    <div class="sec-head">
+      <div class="sec-title-row">
+        <span class="sec-num">02</span>
+        <h2>证据边界：已知事实、待测假设与物理不可消除项</h2>
+      </div>
+      <p class="sec-lead">
+        防止项目陷入「追求 100% 实时准确」的错误目标，先把技术可证的确定机制、需要试点实测的参数，以及物理世界的硬约束划清边界。
+      </p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:20%;">分析维度</th>
+            <th style="width:14%;">证据状态</th>
+            <th style="width:36%;">当前判断与依据范围（虚构案例口径）</th>
+            <th style="width:30%;">若假设不成立会怎样 / 验证办法</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>语义折叠与后置规则</strong><br>（归因 A + D）</td>
+            <td><span class="tag tag-mech">案例设定</span></td>
+            <td>本例假设同步脚本只读取借出状态，提交时才校验保护规则。实际项目需核对字段映射与校验清单。</td>
+            <td>验证成本最低：上线前走查全部子状态字典（预期 8–12 种），逐一对齐前端五态映射表。</td>
+          </tr>
+          <tr>
+            <td><strong>旧核承载能力上限</strong><br>（LibCore 读放大）</td>
+            <td><span class="tag tag-sim">待压测核验</span></td>
+            <td>按模拟周末午后 14:00–16:00 检索流量推算，若详情页直连旧库，读 QPS 将放大约 12 倍，存在拖慢馆内窗口借还的风险。</td>
+            <td>若实测旧库备库可扛住全量查询，则同步间隔可从 60s 进一步压缩；试点第 1 周先做只读备库压测。</td>
+          </tr>
+          <tr>
+            <td><strong>分馆物理空窗率</strong><br>（归因 C）</td>
+            <td><span class="tag tag-phys">物理下限</span></td>
+            <td>商圈高人流分馆在周末存在显著的「桌面翻阅/待归架」空窗（虚构估算热书可达 8%–15%）；非智能书架无法靠软件清零。</td>
+            <td>只能靠「安全缓冲 <code>B_buffer</code> + 寻书未果自动改派」对冲。试点期按馆型记录寻书扑空率动态调参。</td>
+          </tr>
+          <tr>
+            <td><strong>读者对「书目级改派」接受度</strong></td>
+            <td><span class="tag tag-warn">待试点实测</span></td>
+            <td>方案假设读者更在意「48 小时内拿到这本书」，而非「必须来自城西分馆的特定复本」。这直接决定自动改派的业务收益。</td>
+            <td>反例：若研究型读者强依赖特定版本/馆藏附注，需在界面保留「限本馆版本」小众开关；试点追踪改派退订率。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <div class="callout-title">为什么「把 15 分钟缓存改成实时直连旧库」是个危险陷阱？</div>
+      <p>
+        直观上大家最容易提「缩短缓存或直连实时库」，但这只能触及 B 类归因（虚构占比 26%）：一方面，<strong>A 类语义折叠与 D 类规则静默（合计 52%）不会因缓存归零而消失</strong>，C 类物理空窗（22%）在数据库里也根本没有记录；另一方面，手机端「浏览详情」与「提交预约」的请求比通常超过 15:1，直连旧馆务事务库会把偶发预约失败放大成全城窗口借还卡顿。正确解法是<strong>语义拆清 + 读多写少分离 + 写路径软预占仲裁</strong>。
+      </p>
+    </div>
+  </section>
+
+  <!-- Section 03: Target Architecture -->
+  <section class="report-sec" id="sec-architecture">
+    <div class="sec-head">
+      <div class="sec-title-row">
+        <span class="sec-num">03</span>
+        <h2>目标架构：双账本软预占与四道端到端防线</h2>
+      </div>
+      <p class="sec-lead">
+        不改动旧核心 <code>LibCore v4</code> 借还表结构，在旁路建立轻量级「跨馆预约仲裁中台（Hold Orchestrator）」，统一输出可约视图、承接并发预占，并把寻书异常消化在自动改派闭环内。
+      </p>
+    </div>
+
+    <!-- Diagram 2: 3-column HTML+SVG Architecture (Zero Clipping) -->
+    <div class="figure-card">
+      <div class="figure-top">
+        <div class="figure-title">图 3 · 目标跨馆预约架构：A = max(0, S − P − H − B) 与四道端到端防线</div>
+        <div class="figure-sub">Sidecar Hold Orchestrator · Graceful Fallback · Zero Core Rewrite</div>
+      </div>
+
+      <div class="arch-grid">
+        <!-- Left Column: Two Input Layers -->
+        <div class="arch-col-left">
+          <div class="arch-node layer-a">
+            <div class="arch-node-title">输入层一：物理与馆务事实（S_shelf）</div>
+            <div class="arch-node-sub">来自旧核心只读同步 + 馆内 RFID/自助机流水</div>
+            <ul class="arch-list">
+              <li>复本借还流水（只读备库 60s 增量 / 事件流）</li>
+              <li>完整馆藏子态字典（在架、修补、剔旧、待上架、盘点中）</li>
+              <li>自助还书箱感应事件（入箱即标「分拣待上架」，不误标在架）</li>
+              <li>馆员手持终端下架扫码确认与「寻书未果」回执</li>
+            </ul>
+            <div class="arch-rule">硬约束：严禁手机端浏览流量直连旧核心事务主库</div>
+          </div>
+
+          <div class="arch-node layer-b">
+            <div class="arch-node-title">输入层二：业务策略与履约能力（P &amp; B）</div>
+            <div class="arch-node-sub">由流通科按分馆类型配置，实时生效</div>
+            <ul class="arch-list">
+              <li>本馆保护规则：新书前 30 天 / 馆藏孤本仅限本馆借阅</li>
+              <li>分馆安全缓冲 <code>B_buffer</code>：高流转馆保留 1–2 册不外调</li>
+              <li>物流履约配额：各分馆单日最大外调册数与班车截单时间</li>
+              <li>读者信用与资格：逾期欠费、当前在途跨馆额度（默认 ≤ 3 册）</li>
+            </ul>
+            <div class="arch-rule calm">业务自主可控：调参无需发版，立即影响可约投影</div>
+          </div>
+        </div>
+
+        <!-- Connector 1 (Desktop only) -->
+        <div class="arch-connector" aria-hidden="true">
+          <svg viewBox="0 0 48 420" preserveAspectRatio="none">
+            <defs>
+              <marker id="arrow-in" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--indigo)"/>
+              </marker>
+            </defs>
+            <path d="M 0 102 C 26 102, 20 198, 44 198" fill="none" stroke="var(--indigo)" stroke-width="2" marker-end="url(#arrow-in)"/>
+            <path d="M 0 318 C 26 318, 20 222, 44 222" fill="none" stroke="var(--plum)" stroke-width="2" marker-end="url(#arrow-in)"/>
+          </svg>
+        </div>
+
+        <div class="arch-mobile-arrow" aria-hidden="true">↓ 汇聚进入跨馆预约仲裁中台 ↓</div>
+
+        <!-- Center Column: Hub -->
+        <div class="arch-col-center">
+          <div class="arch-hub">
+            <div class="arch-hub-head">跨馆预约仲裁中台<br><span style="font-weight:400;font-size:11.5px;opacity:0.9;">Hold Orchestrator</span></div>
+            <div class="arch-hub-body">
+              <div class="arch-hub-formula">A = max(0, S − P − H − B)</div>
+              <ul class="arch-list">
+                <li><strong>统一可约视图：</strong>按书目聚合全市可调拨余量与预计送达时间。</li>
+                <li><strong>择优派单路由：</strong>优先指派余量高、物流班次近、寻书成功率高的分馆。</li>
+                <li><strong>软预占令牌：</strong>新增预留时增加 H，同步减少线上可约余量。</li>
+                <li><strong>异常补偿闭环：</strong>寻书未果自动换馆改派，超时自动释放回流。</li>
+              </ul>
+              <div class="arch-hub-foot">旁路解耦 · 可灰度 · 5 分钟切换目标</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connector 2 (Desktop only) -->
+        <div class="arch-connector" aria-hidden="true">
+          <svg viewBox="0 0 54 460" preserveAspectRatio="none">
+            <defs>
+              <marker id="arrow-out-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--slate-ok)"/>
+              </marker>
+              <marker id="arrow-out-in" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--indigo)"/>
+              </marker>
+              <marker id="arrow-out-oc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--ochre)"/>
+              </marker>
+              <marker id="arrow-out-cn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--cinnabar)"/>
+              </marker>
+            </defs>
+            <path d="M 0 212 C 26 212, 22 52, 50 52" fill="none" stroke="var(--slate-ok)" stroke-width="1.9" marker-end="url(#arrow-out-ok)"/>
+            <path d="M 0 224 C 26 224, 24 168, 50 168" fill="none" stroke="var(--indigo)" stroke-width="1.9" marker-end="url(#arrow-out-in)"/>
+            <path d="M 0 236 C 26 236, 24 290, 50 290" fill="none" stroke="var(--ochre)" stroke-width="1.9" marker-end="url(#arrow-out-oc)"/>
+            <path d="M 0 248 C 26 248, 22 406, 50 406" fill="none" stroke="var(--cinnabar)" stroke-width="1.9" marker-end="url(#arrow-out-cn)"/>
+          </svg>
+        </div>
+
+        <div class="arch-mobile-arrow" aria-hidden="true">↓ 输出四道端到端防线 ↓</div>
+
+        <!-- Right Column: Four Guardrails -->
+        <div class="arch-col-right">
+          <div class="guard-node g1">
+            <div class="guard-title">防线 ① · 五态展示语义（消灭假「在架」）</div>
+            彻底拆分「可跨馆约（约 48h 达）」「仅限本馆借阅」「预约排队（显示前方人数）」「分拣上架中」「暂不可借」，减少 A 类误导。
+          </div>
+
+          <div class="guard-node g2">
+            <div class="guard-title">防线 ② · 前置资格与配额闸门（Fail-Fast）</div>
+            打开书目详情页即异步核验读者欠费、跨馆额度与取书馆物流满载状态；不满足时就地给出原因与自助缴费入口，降低 D 类突发拒单。
+          </div>
+
+          <div class="guard-node g3">
+            <div class="guard-title">防线 ③ · 软预占令牌与防超卖（Soft-Hold）</div>
+            提交时重查资格和额度，以请求标识去重，在同一事务内校验余量、预留 4 小时并登记下架任务。
+          </div>
+
+          <div class="guard-node g4">
+            <div class="guard-title">防线 ④ · 馆员复核与无感改派（Fallback）</div>
+            馆员扫码确认并锁书，交接后转「馆际在途」；若遇 C 类物理扑空，一键标记「寻书未果」，中台自动改派次优分馆并同步更新预计送达时间，避免直接作废订单。
+          </div>
+        </div>
+      </div>
+
+      <p class="figure-caption">
+        <strong>读图提示</strong>　两组输入共同决定可约量。预留记录只约束经过预约服务的请求。现场借阅仍可能先完成，扫码冲突时需释放预留并尝试改派。
+      </p>
+    </div>
+
+    <!-- Diagram 3: State Machine SVG -->
+    <div class="figure-card">
+      <div class="figure-top">
+        <div class="figure-title">图 4 · 跨馆预约单与实体复本状态机（含寻书扑空自动改派路径）</div>
+        <div class="figure-sub">Reservation Lifecycle · Idempotent Transitions</div>
+      </div>
+
+      <div class="svg-frame">
+        <svg class="state-svg" viewBox="0 0 960 236" role="img" aria-label="跨馆预约状态机：可跨馆约进入软预占中，馆员扫码确认转已锁定待发、馆际在途、待读者取书；若寻书未果则自动改派次优分馆或优雅转排队">
+          <defs>
+            <marker id="sm-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--indigo)"/>
+            </marker>
+            <marker id="sm-arrow-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--cinnabar)"/>
+            </marker>
+            <marker id="sm-arrow-ochre" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--ochre)"/>
+            </marker>
+          </defs>
+
+          <!-- Top Row Happy Path Nodes -->
+          <g>
+            <rect class="svg-node-rect" x="20" y="32" width="136" height="58" rx="8"/>
+            <text class="svg-node-title" x="88" y="57" text-anchor="middle">可跨馆约</text>
+            <text class="svg-node-sub" x="88" y="76" text-anchor="middle">A_reservable &gt; 0</text>
+          </g>
+
+          <g>
+            <rect class="svg-node-rect hold" x="216" y="32" width="144" height="58" rx="8"/>
+            <text class="svg-node-title" x="288" y="57" text-anchor="middle">软预占中</text>
+            <text class="svg-node-sub" x="288" y="76" text-anchor="middle">中台锁额度 · 4h TTL</text>
+          </g>
+
+          <g>
+            <rect class="svg-node-rect" x="420" y="32" width="140" height="58" rx="8"/>
+            <text class="svg-node-title" x="490" y="57" text-anchor="middle">已锁定待发</text>
+            <text class="svg-node-sub" x="490" y="76" text-anchor="middle">馆员扫码落旧库</text>
+          </g>
+
+          <g>
+            <rect class="svg-node-rect" x="616" y="32" width="132" height="58" rx="8"/>
+            <text class="svg-node-title" x="682" y="57" text-anchor="middle">馆际在途</text>
+            <text class="svg-node-sub" x="682" y="76" text-anchor="middle">物流周转箱跟踪</text>
+          </g>
+
+          <g>
+            <rect class="svg-node-rect ok" x="804" y="32" width="136" height="58" rx="8"/>
+            <text class="svg-node-title" x="872" y="57" text-anchor="middle">待读者取书</text>
+            <text class="svg-node-sub" x="872" y="76" text-anchor="middle">入柜通知 · 留 72h</text>
+          </g>
+
+          <!-- Top Row Arrows -->
+          <line x1="156" y1="61" x2="212" y2="61" stroke="var(--indigo)" stroke-width="1.8" marker-end="url(#sm-arrow)"/>
+          <text class="svg-edge-label" x="184" y="51" text-anchor="middle">提交</text>
+
+          <line x1="360" y1="61" x2="416" y2="61" stroke="var(--indigo)" stroke-width="1.8" marker-end="url(#sm-arrow)"/>
+          <text class="svg-edge-label" x="388" y="51" text-anchor="middle">下架确认</text>
+
+          <line x1="560" y1="61" x2="612" y2="61" stroke="var(--indigo)" stroke-width="1.8" marker-end="url(#sm-arrow)"/>
+          <text class="svg-edge-label" x="586" y="51" text-anchor="middle">班车交接</text>
+
+          <line x1="748" y1="61" x2="800" y2="61" stroke="var(--indigo)" stroke-width="1.8" marker-end="url(#sm-arrow)"/>
+          <text class="svg-edge-label" x="774" y="51" text-anchor="middle">到馆入柜</text>
+
+          <!-- Lower Row Exception / Recovery Nodes -->
+          <g>
+            <rect class="svg-node-rect warn" x="204" y="154" width="168" height="58" rx="8"/>
+            <text class="svg-node-title" x="288" y="179" text-anchor="middle">自动改派次优馆</text>
+            <text class="svg-node-sub" x="288" y="198" text-anchor="middle">排除原馆 · 重选高余量馆</text>
+          </g>
+
+          <g>
+            <rect class="svg-node-rect fail" x="466" y="154" width="168" height="58" rx="8"/>
+            <text class="svg-node-title" x="550" y="179" text-anchor="middle">转排队 / 优雅降级</text>
+            <text class="svg-node-sub" x="550" y="198" text-anchor="middle">告知排位与替代书单</text>
+          </g>
+
+          <g>
+            <rect class="svg-node-rect warn" x="804" y="154" width="136" height="58" rx="8"/>
+            <text class="svg-node-title" x="872" y="179" text-anchor="middle">释放并回流</text>
+            <text class="svg-node-sub" x="872" y="198" text-anchor="middle">顺延排队或返架</text>
+          </g>
+
+          <!-- Exception Arrows -->
+          <!-- Hold -> Auto Reassign -->
+          <line x1="288" y1="90" x2="288" y2="150" stroke="var(--cinnabar)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#sm-arrow-warn)"/>
+          <text class="svg-edge-label alert" x="297" y="125" text-anchor="start">寻书未果 / 4h 超时</text>
+
+          <!-- Auto Reassign -> Loop back to Soft Hold (hit backup branch) -->
+          <path d="M 204 183 L 178 183 L 178 76 L 212 76" fill="none" stroke="var(--ochre)" stroke-width="1.8" marker-end="url(#sm-arrow-ochre)"/>
+          <text class="svg-edge-label" x="169" y="135" text-anchor="end">有备选馆</text>
+
+          <!-- Auto Reassign -> Graceful Queue (no backup) -->
+          <line x1="372" y1="183" x2="462" y2="183" stroke="var(--cinnabar)" stroke-width="1.8" marker-end="url(#sm-arrow-warn)"/>
+          <text class="svg-edge-label alert" x="417" y="173" text-anchor="middle">无可用备选</text>
+
+          <!-- Ready -> Release -->
+          <line x1="872" y1="90" x2="872" y2="150" stroke="var(--ochre)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#sm-arrow-ochre)"/>
+          <text class="svg-edge-label" x="862" y="125" text-anchor="end">72h 未取</text>
+        </svg>
+      </div>
+
+      <p class="figure-caption">
+        <strong>状态约束</strong>　正式锁定以馆员扫码后原系统确认成功为准。写入超时必须先按请求标识查清原结果，不能直接释放或改派。
+      </p>
+    </div>
+  </section>
+
+  <!-- Section 04: Options & Trade-offs -->
+  <section class="report-sec" id="sec-options">
+    <div class="sec-head">
+      <div class="sec-title-row">
+        <span class="sec-num">04</span>
+        <h2>方案权衡：三条改造路线的成本、收益与反例边界</h2>
+      </div>
+      <p class="sec-lead">
+        不预设唯一答案，并列呈现轻量止血、旁路中台（推荐）与核心替换三条路径的投入、预期改善上限与可逆性，同时明确标出推翻推荐方案的三个反例条件。
+      </p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:17%;">候选方案</th>
+            <th style="width:15%;">周期与投入<br>（虚构估算）</th>
+            <th style="width:19%;">覆盖根因范围</th>
+            <th style="width:22%;">核心优势</th>
+            <th style="width:27%;">主要代价与剩余风险</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>方案 A：轻量止血</strong><br>修展示语义 + 前置校验 + 2 分钟同步</td>
+            <td>约 3 周<br>1.5 人月<br><span class="tag tag-ok">高可逆</span></td>
+            <td>覆盖 <strong>A + D</strong><br>部分缓解 B<br>不解决 C</td>
+            <td>改造成本最低、无需新建中台服务，先验证 A 和 D 类失败能减少多少。</td>
+            <td>无软预占，周末热门新书仍会并发抢占失败；遇 C 类物理扑空只能直接人工退单，读者体验断层仍在。</td>
+          </tr>
+          <tr class="rec-row">
+            <td><strong>方案 B（推荐试点）</strong><br>旁路软预占中台 + 五态语义 + 自动改派</td>
+            <td>约 6–8 周<br>5 人月<br><span class="tag tag-ok">灰度可回退</span></td>
+            <td>覆盖 <strong>A + B + D</strong><br>用缓冲+改派对冲 <strong>C</strong></td>
+            <td>不改旧核心表结构，隔离浏览读流量，把大部分扑空无感转派次优馆；可按 3 馆试点验证后再决定扩面。</td>
+            <td>需维护一套中台软预占账本与对账任务；依赖业务同意「书目级派单」及分馆馆员 4h 内下架复核 SLA。</td>
+          </tr>
+          <tr>
+            <td><strong>方案 C：彻底重构</strong><br>替换旧核心 ILS + 全馆 RFID 智能书架</td>
+            <td>12–18 个月<br>千万级硬件<br><span class="tag tag-warn">几乎不可逆</span></td>
+            <td>理论全覆盖<br><strong>A + B + C + D</strong></td>
+            <td>有机会在几分钟内发现读者取阅和图书错架，实际效果取决于设备覆盖率。</td>
+            <td>财政审批周期长、15 座分馆逐一闭馆施工影响大；智能书架运维成本高，且远水难解当前读者投诉。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout ochre">
+      <div class="callout-title">推翻「推荐方案 B」的三个反例条件（出现任一项即应降级或暂停）</div>
+      <p>任何架构建议都只在特定前提下成立。若调研或试点第 1 周发现以下任一情况，不应强推方案 B：</p>
+    </div>
+
+    <div class="counter-grid">
+      <div class="counter-card">
+        <strong>反例 1 · 业务坚持「指定单本条码」</strong>
+        若流通政策或读者诉求强制要求指定某分馆某一本（如古籍特藏、特定印次），则「书目级择优与自动改派」失效，方案 B 收益退化为方案 A，应直接改做方案 A 节省 70% 研发投入。
+      </div>
+      <div class="counter-card">
+        <strong>反例 2 · 跨馆需求高度集中于单复本孤本</strong>
+        若真实历史日志显示 75% 以上的跨馆预约集中在全市仅 1 册的孤本书目，寻书扑空后根本没有次优分馆可改派，自动改派命中率会过低，需重点转向「本馆精准盘点 + 排队预期管理」。
+      </div>
+      <div class="counter-card">
+        <strong>反例 3 · 旧核无任何可靠只读增量出口</strong>
+        若 <code>LibCore</code> 厂商封锁只读备库权限且不提供增量视图，中台无法获得分钟级借还基线，软预占账本会迅速漂移；此时须先推动接口合规开放，否则禁止上线中台。
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 05: Pilot & Rollback -->
+  <section class="report-sec" id="sec-pilot">
+    <div class="sec-head">
+      <div class="sec-title-row">
+        <span class="sec-num">05</span>
+        <h2>试点设计与回退机制：用 6 周验证四项指标</h2>
+      </div>
+      <p class="sec-lead">
+        拒绝一次性全城切换。选取 3 座代表极端工况的分馆——<strong>中心总馆</strong>（高复本物流枢纽）、<strong>滨河商圈分馆</strong>（高人流物理空窗大）、<strong>老城社区分馆</strong>（无自动分拣机、检验人工下架极限）——分三步灰度验收。
+      </p>
+    </div>
+
+    <div class="phase-grid">
+      <div class="phase-card">
+        <div class="phase-step">WEEK 1 – 2 · 影子校准期</div>
+        <h3>零读者感知，离线验证公式</h3>
+        <p>中台旁路接入 3 馆只读增量流，实时计算 <code>A_reservable</code>，与线上真实预约失败日志逐笔比对；实测旧库备库负载并校准各馆安全缓冲 <code>B_buffer</code>。</p>
+      </div>
+      <div class="phase-card">
+        <div class="phase-step">WEEK 3 – 4 · 20% 书目灰度</div>
+        <h3>高频流通书目小流量上线</h3>
+        <p>挑选 20% 热门多复本书目切换五态展示、前置校验与软预占；重点观察分馆馆员手持端下架扫码耗时与寻书未果自动改派触发率。</p>
+      </div>
+      <div class="phase-card">
+        <div class="phase-step">WEEK 5 – 6 · 3 馆范围内验收</div>
+        <h3>拉通物流闭环与 Go/No-Go 评审</h3>
+        <p>覆盖 3 馆全部可流通书目，收集完整 2 周周末高峰数据；先查回退条件，任一触发即停。未触发时，四项均通过才考虑扩面，否则维持现有范围复核。样本不足不扩面。</p>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:22%;">核心观测指标</th>
+            <th style="width:17%;">虚构现状基线</th>
+            <th style="width:20%;">通过（示例）</th>
+            <th style="width:20%;">复核（示例）</th>
+            <th style="width:21%;">回退（优先）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>提交后即时失败率</strong><br>（含 A/B/D 类拦截）</td>
+            <td>11.1%（模拟）</td>
+            <td><span class="tag tag-ok">≤ 1.5%</span></td>
+            <td>&gt; 1.5% 且未触发回退（核查同步延迟）</td>
+            <td><span class="tag tag-warn">&gt; 4.0% 且持续 2 小时</span></td>
+          </tr>
+          <tr>
+            <td><strong>寻书未果自动改派成功率</strong><br>（多复本书目口径）</td>
+            <td>0%（现直接退单）</td>
+            <td><span class="tag tag-ok">≥ 75%</span></td>
+            <td>&lt; 75%（调高 <code>B_buffer</code>）</td>
+            <td><span class="tag tag-warn">改派后读者退订率 &gt; 25%</span></td>
+          </tr>
+          <tr>
+            <td><strong>分馆馆员单册下架复核耗时</strong><br>（含扫码与标记）</td>
+            <td>约 1.8 分钟/册（估）</td>
+            <td><span class="tag tag-ok">增幅 ≤ 15 秒/册</span></td>
+            <td>增幅 &gt; 15 秒/册（优化手持 UI）</td>
+            <td><span class="tag tag-warn">积压超时订单 &gt; 10%</span></td>
+          </tr>
+          <tr>
+            <td><strong>旧核 LibCore 备库 CPU 峰值</strong><br>（周末 14:00–16:00）</td>
+            <td>基线 38%（模拟）</td>
+            <td><span class="tag tag-ok">增加 ≤ 10 个百分点</span></td>
+            <td>增加 &gt; 10 个百分点（降频增量同步）</td>
+            <td><span class="tag tag-warn">备库延迟 &gt; 5 分钟或主库抖动</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout info">
+      <div class="callout-title">回退目标与存量订单处理</div>
+      <p>
+        <strong>先停新单。</strong> 用路由开关恢复旧入口，目标为 5 分钟内完成切换。对仍有预留的书先暂停新约，逐笔核对后再恢复。<strong>再处理存量。</strong> 已在途的继续履约。未确认的先查原系统，再释放、通知或人工处理。切换时间和订单结清时间分开计量。
+      </p>
+    </div>
+  </section>
+
+  <!-- Section 06: Cross-functional Decision Register -->
+  <section class="report-sec" id="sec-decision">
+    <div class="sec-head">
+      <div class="sec-title-row">
+        <span class="sec-num">06</span>
+        <h2>跨部门决策清单：立项前必须拍板的 5 项共识</h2>
+      </div>
+      <p class="sec-lead">
+        将本次评审会需要现场拍板的 5 个决策点按责任方拆解。评审现场可按角色筛选，直接核对默认建议、延迟后果与验证办法。
+      </p>
+    </div>
+
+    <div class="filter-bar" role="group" aria-label="按责任角色筛选决策项">
+      <button type="button" class="filter-btn" data-role="all" aria-pressed="true">全部决策 (5)</button>
+      <button type="button" class="filter-btn" data-role="biz" aria-pressed="false">业务拍板 (2)</button>
+      <button type="button" class="filter-btn" data-role="prod" aria-pressed="false">产品拍板 (2)</button>
+      <button type="button" class="filter-btn" data-role="eng" aria-pressed="false">研发拍板 (1)</button>
+    </div>
+
+    <div class="decision-list" id="decisionList">
+      <article class="decision-item" data-owner="biz">
+        <div class="dec-id-col">
+          <span class="dec-id">D-01</span>
+          <span class="role-badge biz" style="margin:0;">业务拍板</span>
+        </div>
+        <div>
+          <h3 class="dec-q">跨馆预约是否正式从「指定单馆单本」调整为「书目级预约 + 平台择优派单」？</h3>
+          <div class="dec-meta-grid">
+            <div><span class="lbl">推荐默认选项</span>普通流通书目统一走书目级择优派单；仅特藏/多版本古籍保留单本入口。</div>
+            <div><span class="lbl">不拍板的后果</span>无法启用自动改派，C 类物理空窗（22%）无解，应改回方案 A。</div>
+            <div><span class="lbl">验证方式</span>试点第 1 周统计历史跨馆单中「多复本书目占比」是否 ≥ 55%。</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="decision-item" data-owner="biz">
+        <div class="dec-id-col">
+          <span class="dec-id">D-02</span>
+          <span class="role-badge biz" style="margin:0;">业务拍板</span>
+        </div>
+        <div>
+          <h3 class="dec-q">新书本馆保护期（建议 30 天）与高流转分馆安全缓冲（建议 ≥ 1 册）的审批权归谁？</h3>
+          <div class="dec-meta-grid">
+            <div><span class="lbl">推荐默认选项</span>市馆流通科设定默认模板，各区馆馆长可在允许区间内按周末客流微调。</div>
+            <div><span class="lbl">不拍板的后果</span>规则散落在硬编码与线下通知里，A 类语义失真会在数月内卷土重来。</div>
+            <div><span class="lbl">验证方式</span>影子期用 3 馆历史周末扑空数据反推最优缓冲值，确认无过度保守。</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="decision-item" data-owner="prod">
+        <div class="dec-id-col">
+          <span class="dec-id">D-03</span>
+          <span class="role-badge prod" style="margin:0;">产品拍板</span>
+        </div>
+        <div>
+          <h3 class="dec-q">下线模糊的单一「在架」标签，改为五态语义与「预计 48h 调拨」承诺，是否同步馆内检索机？</h3>
+          <div class="dec-meta-grid">
+            <div><span class="lbl">推荐默认选项</span>试点期先改小程序与 App，同步在馆内检索机追加「跨馆可约」角标，避免双端口径打架。</div>
+            <div><span class="lbl">不拍板的后果</span>读者在小程序和馆内机看到不同结论，引发前台人工解释成本上升。</div>
+            <div><span class="lbl">验证方式</span>灰度第 3–4 周抽查 3 馆前台咨询记录，核对口径误解类投诉是否下降。</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="decision-item" data-owner="prod">
+        <div class="dec-id-col">
+          <span class="dec-id">D-04</span>
+          <span class="role-badge prod" style="margin:0;">产品拍板</span>
+        </div>
+        <div>
+          <h3 class="dec-q">寻书未果触发自动改派时，采用「默认静默改派 + 允许 2 小时内无责取消」还是弹窗二次确认？</h3>
+          <div class="dec-meta-grid">
+            <div><span class="lbl">推荐默认选项</span>若预计送达时间延后 ≤ 24h，默认自动改派并推送通知；延后 &gt; 24h 则给一键取消按钮。</div>
+            <div><span class="lbl">不拍板的后果</span>强弹窗二次确认在移动端打开率低，会导致大量订单因无人点选而白白超时作废。</div>
+            <div><span class="lbl">验证方式</span>试点期直接观测「自动改派后 2 小时内主动取消率」，红线设为 25%。</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="decision-item" data-owner="eng">
+        <div class="dec-id-col">
+          <span class="dec-id">D-05</span>
+          <span class="role-badge eng" style="margin:0;">研发拍板</span>
+        </div>
+        <div>
+          <h3 class="dec-q">旧核心 LibCore 数据同步出口选型：只读备库 60 秒轮询，还是申请厂商开通增量事件订阅？</h3>
+          <div class="dec-meta-grid">
+            <div><span class="lbl">推荐默认选项</span>试点期优先采用只读备库 60 秒增量轮询（自主可控、零厂商排期）；全城推广时再评估事件订阅。</div>
+            <div><span class="lbl">不拍板的后果</span>若把试点绑定在外部厂商接口排期上，6 周验证周期会被无限拉长。</div>
+            <div><span class="lbl">验证方式</span>试点第 1 周完成备库只读账号开通与峰值轮询压测，确认主库零抖动。</div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <footer class="report-footer">
+    <span>声明：本报告所述「砚城公共图书馆联盟」、<code>LibCore v4</code>、样本量、失败率、工期与成本数据均为<strong>虚构示意</strong>，仅作架构分析与决策报告表达参考。</span>
+    <span>离线单文件 HTML · 支持桌面 / 手机 / 打印与明暗主题切换</span>
+  </footer>
+
+</main>
+
+<script>
+(function () {
+  // 1. Theme toggle (offline-safe)
+  var root = document.documentElement;
+  var themeBtn = document.getElementById("themeToggle");
+  function applyTheme(mode) {
+    if (mode === "dark") {
+      root.setAttribute("data-theme", "dark");
+      themeBtn.textContent = "浅色";
+    } else {
+      root.removeAttribute("data-theme");
+      themeBtn.textContent = "深色";
+    }
+  }
+  var saved = null;
+  try { saved = localStorage.getItem("yc_lib_arch_theme"); } catch (e) {}
+  if (saved === "dark" || (!saved && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+    applyTheme("dark");
+  }
+  themeBtn.addEventListener("click", function () {
+    var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next);
+    try { localStorage.setItem("yc_lib_arch_theme", next); } catch (e) {}
+  });
+
+  // 2. Section 01 interactive failure cause lens
+  var causeCopy = {
+    all: "<strong>全貌解读：</strong>点击上方 4 个归因标签可单独追踪每类故障如何穿透四层系统。注意最关键的结构事实：<strong>仅有 B 类（26%）与缓存同步时间有关</strong>；A、C、D 三类合计 74% 即使把缓存改为 0 秒实时直连，依然会导致「看得到、约不到」或「约成功、发不出」。",
+    a: "<strong>聚焦 A · 状态语义折叠（虚构占比 41%）：</strong>旧库中的新书保护、仅限馆内阅览、修补队列被检索脚本压扁成单一「在架」。即使缓存延迟降为 0 秒，只要不拆分五态语义，读者依然会在点击提交的瞬间撞上策略墙。",
+    b: "<strong>聚焦 B · 索引同步延迟（虚构占比 26%）：</strong>15 分钟增量窗口导致已被现场借走或被他人抢先预约的图书仍在前端显示「在架」。试验 60 秒增量同步和线上预留，同时观察冲突率和旧库负载。",
+    c: "<strong>聚焦 C · 物理—账面空窗（虚构占比 22%）：</strong>图书在阅览桌或还书箱未扫 RFID 时，任何数据库都认为它「在架」。这是物理世界硬下限——必须靠高流转馆安全缓冲 <code>B_buffer</code> 与寻书未果自动改派兜底。",
+    d: "<strong>聚焦 D · 跨馆规则静默否决（虚构占比 11%）：</strong>欠费、额度满或目标馆物流满载本可在浏览详情页异步告知，却拖到提交一刻才抛通用错误码。把规则校验前置到详情页可让读者提前调整，提交时仍须复核。"
+  };
+
+  var causeBtns = document.querySelectorAll(".filter-btn[data-cause]");
+  var tlCells = document.querySelectorAll("#timelineGrid .tl-cell");
+  var causeCards = document.querySelectorAll("#causeCards .cause-card");
+  var detailBox = document.getElementById("causeDetailBox");
+
+  causeBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var cause = btn.getAttribute("data-cause");
+      causeBtns.forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      detailBox.innerHTML = causeCopy[cause] || causeCopy.all;
+
+      tlCells.forEach(function (cell) {
+        var tags = (cell.getAttribute("data-causes") || "").split(/\s+/);
+        if (cause === "all") {
+          cell.classList.remove("dimmed", "focused");
+        } else if (tags.indexOf(cause) !== -1) {
+          cell.classList.remove("dimmed");
+          cell.classList.add("focused");
+        } else {
+          cell.classList.add("dimmed");
+          cell.classList.remove("focused");
+        }
+      });
+
+      causeCards.forEach(function (card) {
+        var c = card.getAttribute("data-cause-card");
+        if (cause === "all") {
+          card.classList.remove("dimmed", "focused");
+        } else if (c === cause) {
+          card.classList.remove("dimmed");
+          card.classList.add("focused");
+        } else {
+          card.classList.add("dimmed");
+          card.classList.remove("focused");
+        }
+      });
+    });
+  });
+
+  // 3. Section 06 decision role filter
+  var roleBtns = document.querySelectorAll(".filter-btn[data-role]");
+  var decisionItems = document.querySelectorAll("#decisionList .decision-item");
+  roleBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var role = btn.getAttribute("data-role");
+      roleBtns.forEach(function (b) {
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      decisionItems.forEach(function (item) {
+        var owner = item.getAttribute("data-owner");
+        if (role === "all" || owner === role) {
+          item.classList.remove("hidden");
+        } else {
+          item.classList.add("hidden");
+        }
+      });
+    });
+  });
+
+  // 4. Scroll-spy navigation highlight
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll(".nav-links a"));
+  var sections = navLinks.map(function (a) {
+    return document.querySelector(a.getAttribute("href"));
+  }).filter(Boolean);
+
+  if ("IntersectionObserver" in window && sections.length) {
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          var id = "#" + entry.target.id;
+          navLinks.forEach(function (link) {
+            var isMatch = link.getAttribute("href") === id;
+            link.classList.toggle("active", isMatch);
+            if (isMatch && link.scrollIntoView && window.innerWidth > 900) {
+              link.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+            }
+          });
+        }
+      });
+    }, { rootMargin: "-18% 0px -68% 0px", threshold: 0 });
+    sections.forEach(function (sec) { observer.observe(sec); });
+  }
+})();
+</script>
+</body>
+</html>
