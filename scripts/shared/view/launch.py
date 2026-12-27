@@ -72,6 +72,7 @@ class LaunchRequest(NamedTuple):
         git_available (bool): 目标目录是否位于 Git 仓库中。
         git_prefix (str): 目标目录在所属 Git 仓库中的相对路径前缀。
         no_fetch (bool): 是否跳过启动时的后台远端引用同步。
+        commit (str | None): 只读查看的提交哈希，启动前展开为完整哈希。
         explicit_diff (bool): 是否显式指定了改动视图。
     """
 
@@ -87,6 +88,7 @@ class LaunchRequest(NamedTuple):
     git_prefix: str = ""
     no_fetch: bool = False
     explicit_diff: bool = False
+    commit: str | None = None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -120,6 +122,19 @@ def _run_launch_request(launch_request: LaunchRequest) -> int:
         os.environ.pop(instance.GIT_PREFIX_ENVIRONMENT_VARIABLE, None)
         os.environ.pop(instance.RUNTIME_DIRECTORY_ENVIRONMENT_VARIABLE, None)
         repository_root = instance.resolve_repository_root()
+    if launch_request.commit is not None:
+        if (
+            launch_request.stop
+            or launch_request.requested_paths
+            or not launch_request.git_available
+        ):
+            raise ViewerLaunchError("--commit 仅适用于 Git 目录，不能与文件路径或 --stop 同用。")
+        import revisions
+
+        commit_hash = revisions.resolve_commit_hash(repository_root, launch_request.commit)
+        if not commit_hash:
+            raise ViewerLaunchError("无法定位提交，请提供本地唯一的短哈希或完整提交哈希。")
+        launch_request = launch_request._replace(commit=commit_hash)
     if launch_request.stop:
         return _stop_resident_instance(repository_root)
 
@@ -188,6 +203,9 @@ def _parse_arguments(argv: list[str] | None) -> LaunchRequest:
         help="进入文件视图（默认进入改动视图）",
     )
     view_selection_group.add_argument(
+        "--commit", metavar="SHA", help="直接查看指定提交的只读改动（短哈希或完整哈希）"
+    )
+    view_selection_group.add_argument(
         "--diff",
         action="store_true",
         help="进入改动视图（默认视图）",
@@ -240,6 +258,7 @@ def _parse_arguments(argv: list[str] | None) -> LaunchRequest:
         stop=parsed_arguments.stop,
         global_mode=parsed_arguments.global_mode,
         explicit_diff=parsed_arguments.diff,
+        commit=parsed_arguments.commit,
     )
 
 
@@ -747,6 +766,8 @@ def _build_viewer_url(*, port: int, launch_request: LaunchRequest) -> str:
         str: 指向本机回环实例的 URL。
     """
     query_fields = [("view", launch_request.view)]
+    if launch_request.commit:
+        query_fields.append(("commit", launch_request.commit))
     query_fields.extend(
         ("path", requested_path) for requested_path in launch_request.requested_paths
     )

@@ -4,7 +4,7 @@
 新侧——旧侧只存在于 git 的对象库与索引里。本模块只负责这一件事：把「哪一侧」这个**封闭
 枚举**映射成具体的 git 表达式，回答「这一侧有没有这个文件、多大」，并按需把字节读出来。
 
-只读是硬边界：这里只有 ``cat-file`` 查询，不写对象、不动索引，也不碰工作区。
+只读是硬边界：这里只有 ``rev-parse`` 与 ``cat-file`` 查询，不写对象、不动索引，也不碰工作区。
 
 两侧的取值从不来自调用方传入的字符串：调用方按改动分区选 :data:`HEAD_REVISION` 或
 :data:`INDEX_REVISION`，映射表在模块里。路径则拼进 ``<rev>:<path>`` 这**一个** argv 元素，
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import posixpath
+import re
 import subprocess
 from pathlib import Path
 
@@ -37,6 +38,38 @@ _GIT_REVISION_PREFIX_BY_REVISION: dict[str, str] = {
 
 #: ``cat-file -t`` 报告的对象类型；只有它算「这个版本里有这个文件」。
 _BLOB_OBJECT_TYPE = b"blob"
+
+
+def resolve_commit_hash(repository_root: Path, requested_hash: str) -> str | None:
+    """将唯一的对象前缀解析为提交，避免同名分支或标签改变查看目标。
+
+    Args:
+        repository_root: 查看目标所在的 Git 目录。
+        requested_hash: 至少四位的十六进制提交哈希。
+
+    Returns:
+        完整提交哈希，输入无效、存在歧义或对象不是提交时返回 None。
+    """
+    prefix = requested_hash.lower()
+    if not re.fullmatch(r"[0-9a-f]{4,64}", prefix):
+        return None
+    matches = subprocess.run(
+        ["git", "rev-parse", f"--disambiguate={prefix}"],
+        cwd=repository_root,
+        capture_output=True,
+        check=False,
+    )
+    if matches.returncode or not re.fullmatch(
+        rb"(?:[0-9a-f]{40}|[0-9a-f]{64})", matches.stdout.strip()
+    ):
+        return None
+    commit_hash = matches.stdout.strip().decode("ascii")
+    object_type = _run_cat_file(repository_root, commit_hash, "-t")
+    return (
+        commit_hash
+        if not object_type.returncode and object_type.stdout.strip() == b"commit"
+        else None
+    )
 
 
 def is_known_revision(revision_name: str) -> bool:

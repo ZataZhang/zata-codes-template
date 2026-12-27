@@ -135,6 +135,7 @@
 
   /** 页面的全部可变状态；渲染只读它，用户操作只改它。默认落在改动视图。 */
   const viewState = {
+    navigationVersion: 0,
     view: DIFF_VIEW,
     selectedPath: "",
     selectedSection: "",
@@ -426,10 +427,11 @@
    *
    * 直达路径不带分区：一个路径可能同时出现在多个分区里，归属在改动列表加载完之后
    * 按分区顺序解析（见 `resolveSectionForPath`）。
+   * @returns {string|null} 直达提交的哈希，未指定时返回空值。
    */
   function applyInitialQueryParameters() {
     const searchParameters = new URLSearchParams(window.location.search);
-    const requestedView = searchParameters.get("view");
+    const requestedView = searchParameters.has("commit") ? DIFF_VIEW : searchParameters.get("view");
     if (
       requestedView === DIFF_VIEW ||
       requestedView === FILES_VIEW ||
@@ -440,6 +442,7 @@
     const requestedFilePaths = [...new Set(searchParameters.getAll("path").filter(Boolean))];
     viewState.selectedPath = requestedFilePaths[0] || "";
     viewState.openedFilePaths = requestedView === FILES_VIEW ? requestedFilePaths : [];
+    return searchParameters.get("commit");
   }
 
   /** 正计时定时器的句柄；页面退出「服务已退出」态后就停掉它。 */
@@ -514,6 +517,7 @@
     if (!confirmDiscardFileEdits({ restoreContent: false })) {
       return;
     }
+    viewState.navigationVersion += 1;
     viewState.isRefreshing = true;
     elements.refreshButton.setAttribute("aria-busy", "true");
     const didRefresh = await guardAgainstServiceExit(async () => {
@@ -571,7 +575,8 @@
    * 初始化页面：拉取仓库信息与文件树，然后按初始状态渲染。
    */
   async function initializeViewer() {
-    applyInitialQueryParameters();
+    const requestedCommit = applyInitialQueryParameters();
+    const initialNavigation = viewState.navigationVersion;
     renderTreeWidth();
     renderViewTabs();
     const didLoad = await guardAgainstServiceExit(async () => {
@@ -587,8 +592,24 @@
 
     // 页面打开这一次本身就是一次读取，「距上次刷新」从此刻起算。
     startRefreshTimer();
+    if (initialNavigation !== viewState.navigationVersion) return;
     expandToSelectedPath();
-    if (viewState.view === DIFF_VIEW) {
+    if (requestedCommit !== null && viewState.gitAvailable) {
+      await guardAgainstServiceExit(async () => {
+        const response = await requestJson(`/api/log/commit?hash=${encodeURIComponent(requestedCommit)}`);
+        if (initialNavigation !== viewState.navigationVersion) return;
+        if (response.status !== 200) {
+          renderNotice(buildNotice({
+            title: "无法打开指定提交",
+            paragraphs: [response.body.error || "请检查提交哈希是否正确且唯一。"],
+          }));
+          return;
+        }
+        setHistoricalCommitContext({ commit: response.body, selectedPath: viewState.selectedPath });
+        renderViewTabs();
+        await loadHistoricalCommitFiles();
+      });
+    } else if (viewState.view === DIFF_VIEW) {
       await loadChangedFiles();
     } else if (viewState.view === HISTORY_VIEW) {
       const historyView = await ensureHistoryViewerLoaded();
@@ -938,10 +959,19 @@
    * @param {{commit: object, selectedPath: string, selectedDiff: object|null}} commitViewInput 历史提交与已读 diff。
    */
   function openHistoryCommitInDiffView(commitViewInput) {
+    setHistoricalCommitContext(commitViewInput);
+    void switchView(DIFF_VIEW);
+  }
+
+  /** 链接直达与 Git Log 共用只读提交上下文。 */
+  function setHistoricalCommitContext(commitViewInput) {
     const commitDetails = commitViewInput.commit;
     if (!commitDetails) {
       return;
     }
+    const url = new URL(location.href);
+    url.searchParams.set("commit", commitDetails.hash);
+    history.replaceState(history.state, "", url);
     const firstChangedFile = commitDetails.files[0];
     const selectedPath = commitViewInput.selectedPath || firstChangedFile?.path || "";
     viewState.historicalCommitContext = {
@@ -956,7 +986,6 @@
     };
     viewState.selectedPath = selectedPath;
     viewState.selectedSection = HISTORY_COMMIT_SECTION;
-    void switchView(DIFF_VIEW);
   }
 
   /**
@@ -968,6 +997,9 @@
     if (!commitContext) {
       return false;
     }
+    const url = new URL(location.href);
+    url.searchParams.delete("commit");
+    history.replaceState(history.state, "", url);
     viewState.historicalCommitContext = null;
     viewState.selectedPath = commitContext.returnSelection.path;
     viewState.selectedSection = commitContext.returnSelection.section;
@@ -2870,6 +2902,7 @@
     if (!confirmDiscardFileEdits({ restoreContent: false })) {
       return;
     }
+    viewState.navigationVersion += 1;
     if (viewState.view === HISTORY_VIEW) {
       historyViewer?.suspend();
       viewState.historyGraphScrollTop =
@@ -2878,9 +2911,7 @@
     if (nextView === HISTORY_VIEW && viewState.historicalCommitContext) {
       // 从历史提交的改动跳去 Git Log，等于结束这次只读浏览：改动视图回到工作区，
       // 否则之后再点「改动」会莫名其妙又打开那条提交。
-      viewState.selectedPath = viewState.historicalCommitContext.returnSelection.path;
-      viewState.selectedSection = viewState.historicalCommitContext.returnSelection.section;
-      viewState.historicalCommitContext = null;
+      leaveHistoricalCommitContext();
     }
     viewState.view = nextView;
     resetFilePreview();

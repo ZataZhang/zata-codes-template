@@ -60,12 +60,18 @@ Git 工作树根以上的路径不可选。普通目录只允许逐级向上，�
 | `just view --no-fetch` / `zview --no-fetch` | 跳过启动时的后台远端引用同步 |
 | `just view-install` | 安装全局 `zview` 命令（macOS/Linux 目标为 `~/.local/bin/zview`，Windows 目标为 `~/.local/bin/zview.cmd`） |
 | `zview` | 查看当前目录；Git 仓库中默认看改动，普通目录只显示文件 |
+| `zview --commit <SHA> [目录]` / `just view --commit <SHA>` | 直接打开指定提交的只读改动 |
 | `zview <目录>` | 查看指定文件夹；相对路径从当前 shell 目录解析 |
 | `zview <文件>` | 在文件视图中直接打开一个文件 |
 | `zview <文件1> <文件2> ...` | 在同一个查看器中打开多个文件，内容区显示可切换的文件标签 |
 | `zview --stop [目录]` | 回收对应目录的全局查看器实例 |
 
-`--diff` 与 `--files` 互斥。改动视图是默认视图，因此 `just view --diff` 与 `just view`
+例如 `zview --commit 2a03b83b ~/code/keda`。使用本地唯一的短哈希（至少四位）或完整哈希。
+加上 `--no-open` 可只打印带完整哈希的链接。查看器运行期间，也可在其根地址后加
+`?commit=2a03b83b`。点击「返回工作区改动」退出只读视图。该操作不切换分支。
+`--commit` 不接受文件路径，也不能与 `--stop` 同用。
+
+`--commit`、`--diff` 与 `--files` 互斥。改动视图是默认视图，因此 `just view --diff` 与 `just view`
 等价；`zview` 带文件参数时自动进入文件视图，`--files` 仍可显式进入文件树。
 
 在 Git 仓库中运行 `zview` 或 `just view` 时，查看器会在后台执行 `git fetch --all --prune`，
