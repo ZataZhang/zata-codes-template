@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -96,6 +97,11 @@ def read_secrets(environment: dict[str, str]) -> dict[str, str]:
     program = shutil.which("bao", path=client_environment.get("PATH"))
     if not program:
         raise ValueError("Install the OpenBao CLI (bao) before starting the backend.")
+    if client_environment.get("BAO_TOKEN_PATH"):
+        sys.path.insert(0, str(ROOT))
+        from scripts.shared.secrets.openbao_dev_session import renew_dev_session
+
+        renew_dev_session(program, client_environment)
     try:
         result = subprocess.run(
             [program, "kv", "get", "-format=json", f"-mount={mount}", path],

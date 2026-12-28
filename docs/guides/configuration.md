@@ -244,6 +244,12 @@ BAO_TOKEN_PATH=~/.config/my-app/openbao-token
 
 首次或登录过期时执行 `just dev-login YOUR_USERNAME`，按 CLI 提示输入密码。登录态由 bao CLI 保存；请在受限的本机目录存放 Token。平时继续 `just run` 或 `just run backend`，重启时读取最新凭据。CLI 沿用本机 HTTPS 代理配置。
 
+### 个人开发会话续期
+
+当后端启动需要从 OpenBao 取密时，启动器先查 `BAO_TOKEN_PATH` 中的登录态，只为可续期的 Userpass 会话请求续期。显式 `BAO_TOKEN`、AppRole 和纯本地启动不参与自动续期。续期失败会提示，仍尝试正常读取，不输出令牌。登录缓存应按实例分开保存。
+
+期限由服务端决定。团队采用 7 天有效期、首次签发起最多 30 天的策略时，需在到期前启动后端才能延长会话。持续运行没有后台续期。超过期限或策略变更后，重新执行 `just dev-login YOUR_USERNAME`。
+
 项目自己的后台任务入口可复用 `uv run python scripts/dev/run_backend.py "YOUR_WORKER_COMMAND"`。启动器会清除传给业务子进程的 BAO_TOKEN 和 VAULT_TOKEN 环境变量。密钥只注入进程环境，管理员或同一用户仍属于受信任边界。
 
 映射字段缺失、读取失败或登录失效会阻止需要取密的后端命令启动。所有映射值已由本地提供时无需访问 OpenBao。Docker 部署继续使用上面的 Dokploy Secrets Provider。
