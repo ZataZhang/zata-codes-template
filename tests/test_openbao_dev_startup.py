@@ -18,6 +18,9 @@ def project(tmp_path):
     script = tmp_path / "scripts/dev/run_backend.py"
     script.parent.mkdir(parents=True)
     shutil.copyfile(SOURCE, script)
+    shared_module = Path("scripts/shared/secrets/openbao_dev_session.py")
+    (tmp_path / shared_module).parent.mkdir(parents=True)
+    shutil.copyfile(SOURCE.parents[2] / shared_module, tmp_path / shared_module)
     (tmp_path / "config.toml").write_text(
         '[development_secrets]\nmount="kv"\npath="dev/example/runtime"\n'
         '[development_secrets.fields]\nMODEL_API_KEY="api_key"\nNACOS_PASSWORD="password"\n',
@@ -38,7 +41,13 @@ def project(tmp_path):
         "from pathlib import Path\n"
         "Path('bao-call.json').write_text(json.dumps(sys.argv[1:]))\n"
         "assert 'UNRELATED_SECRET' not in os.environ\n"
-        "if sys.argv[1]=='login':\n"
+        "with open('calls', 'a', encoding='utf-8') as calls: print(*sys.argv[1:],file=calls)\n"
+        "if sys.argv[1:3]==['token','lookup']:\n"
+        " auth_path=Path('session-path').read_text(encoding='utf-8')\n"
+        " print(json.dumps({'data':{'path':auth_path,'renewable':True}}))\n"
+        "elif sys.argv[1:3]==['token','renew']:\n"
+        " print('private-output');sys.exit(1)\n"
+        "elif sys.argv[1]=='login':\n"
         " assert '-no-print' in sys.argv\n"
         "else:\n"
         " assert sys.argv[1:]==['kv','get','-format=json','-mount=kv','dev/example/runtime']\n"
@@ -76,6 +85,7 @@ def test_real_launch_injects_mapped_secrets_and_removes_tokens(project):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == ["remote", "nacos"]
+    assert "token " not in (project[0] / "calls").read_text(encoding="utf-8")
 
 
 def test_process_values_override_dotenv_and_remote(project):
@@ -138,3 +148,23 @@ def test_invalid_mapping_rejected_before_cli(project):
     result = run_command(project, "touch child-started")
     assert result.returncode != 0
     assert not (root / "bao-call.json").exists()
+
+
+@pytest.mark.parametrize("personal", [True, False])
+def test_only_personal_cache_renews_and_failure_keeps_valid_reads(project, personal):
+    """个人续期失败仍可取密，其他身份只查询不续期。"""
+    root, _, environment = project
+    environment.pop("BAO_TOKEN")
+    environment.pop("VAULT_TOKEN")
+    auth_path = "auth/userpass/login/dev" if personal else "auth/approle/login"
+    (root / "session-path").write_text(auth_path, encoding="utf-8")
+    launch = run_command(project, "printenv MODEL_API_KEY")
+    assert launch.returncode == 0
+    assert launch.stdout.strip() == "remote"
+    assert "private-output" not in launch.stderr
+    assert ("renewal failed" in launch.stderr) == personal
+    calls = (root / "calls").read_text(encoding="utf-8").splitlines()
+    expected = ["token lookup -format=json"]
+    if personal:
+        expected.append("token renew")
+    assert calls == [*expected, "kv get -format=json -mount=kv dev/example/runtime"]
