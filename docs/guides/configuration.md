@@ -74,7 +74,7 @@ admin 与 public 的 OIDC 客户端分别配置；协议包不自动读取环境
 NACOS_SERVER_ADDR=https://nacos.example.com
 NACOS_USERNAME=application-reader
 NACOS_PASSWORD=由部署环境提供
-NACOS_NAMESPACE_ID=staging
+NACOS_NAMESPACE_ID=my-app-staging
 NACOS_GROUP=MY_APP
 NACOS_DATA_ID=my-app-runtime.json
 ```
@@ -147,6 +147,12 @@ Nacos 文档中出现疑似密钥的键时，启动日志会记录一条警告�
 
 ## 密钥与 OpenBao
 
+新应用按应用和环境隔离配置。以 `my-app` 的开发环境为例：
+
+- Nacos 使用独立的 Namespace ID `my-app-dev`、Group `MY_APP` 和 Data ID `my-app-runtime.json`。每个环境使用独立账号，只允许读取目标文档。
+- OpenBao 默认把同一应用、同一环境的密钥放在一条 KV v2 记录 `kv/<环境>/<应用>/runtime` 中。开发环境使用 `kv/dev/my-app/runtime`，字段与环境变量同名大写，包括 `NACOS_PASSWORD`。读取身份只授权对应环境的记录。
+- 读取记录会取得全部字段，回滚也以整条记录为单位。局部更新用 `kv patch` 保留其他字段。消费者权限不同或必须独立轮换、回滚时再拆分。已有应用保留原路径和字段映射，迁移另行安排。
+
 Nacos 保存普通配置，密钥由 OpenBao 保管。两者都以**同名环境变量**进入应用，应用代码不需要区分来源：
 进程环境变量优先于 Nacos，因此 OpenBao 注入的值会覆盖 Nacos 中的同名项。
 
@@ -163,7 +169,7 @@ Nacos 保存普通配置，密钥由 OpenBao 保管。两者都以**同名环境
 Dokploy v0.30.0 起支持在部署时从 OpenBao 读取密钥。值不存入 Dokploy 数据库，界面上只显示引用。
 `docker-compose.dokploy.yml` 的后端通过 `env_file: .env` 读取 Environment 面板，无需修改 Compose。
 
-1. 在 OpenBao 的 KV v2 中按 `<环境>/<应用>/<用途>` 写入密钥，例如 `prod/my-app/runtime`。
+1. 在 OpenBao 的 KV v2 中选择挂载点 `kv`，将生产密钥写入 `prod/my-app/runtime`。
 2. 为 Dokploy 签发只读 token：策略只授予该应用路径的 `read`（界面自动补全另需 metadata 路径的 `list`），
    并用 `token_bound_cidrs` 限定 Dokploy 服务器的 IP，配置有效期和轮换提醒。长期部署可使用[周期令牌和服务器自动续期](openbao-deployment-renewal.md)。
 3. Dokploy → Settings → Secrets → Add Provider，选择 HashiCorp Vault / OpenBao，填写名称（如 `prod-openbao`）、
@@ -172,12 +178,12 @@ Dokploy v0.30.0 起支持在部署时从 OpenBao 读取密钥。值不存入 Dok
 
 ```dotenv
 NACOS_SERVER_ADDR=https://nacos.example.com
-NACOS_USERNAME=my-app-reader
-NACOS_NAMESPACE_ID=prod
+NACOS_USERNAME=my-app-prod-reader
+NACOS_NAMESPACE_ID=my-app-prod
 NACOS_GROUP=MY_APP
 NACOS_DATA_ID=my-app-runtime.json
 
-NACOS_PASSWORD=${{vault.prod-openbao.prod/my-app/nacos:password}}
+NACOS_PASSWORD=${{vault.prod-openbao.prod/my-app/runtime:NACOS_PASSWORD}}
 DATABASE_URL=${{vault.prod-openbao.prod/my-app/runtime:DATABASE_URL}}
 MODEL_API_KEY=${{vault.prod-openbao.prod/my-app/runtime:MODEL_API_KEY}}
 ```
@@ -217,8 +223,8 @@ mount = "kv"
 path = "dev/my-app/runtime"
 
 [development_secrets.fields]
-NACOS_PASSWORD = "password"
-MODEL_API_KEY = "api_key"
+NACOS_PASSWORD = "NACOS_PASSWORD"
+MODEL_API_KEY = "MODEL_API_KEY"
 ```
 
 字段左侧为应用已有的环境变量，右侧为 KV 记录字段。可以映射数据库连接串、对象存储凭据或其他提供方密钥。应用自定义 Nacos 密码变量名时，应同步映射对应名称。未映射的 KV 字段不会注入应用。
@@ -226,6 +232,11 @@ MODEL_API_KEY = "api_key"
 在 .env.local 配置本机入口：
 
 ```dotenv
+NACOS_SERVER_ADDR=https://nacos.example.com
+NACOS_USERNAME=my-app-dev-reader
+NACOS_NAMESPACE_ID=my-app-dev
+NACOS_GROUP=MY_APP
+NACOS_DATA_ID=my-app-runtime.json
 BAO_ADDR=https://bao.example.com
 BAO_TOKEN_PATH=~/.config/my-app/openbao-token
 # 私有 CA 可配置 BAO_CACERT=/path/to/ca.pem
