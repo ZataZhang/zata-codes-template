@@ -222,10 +222,10 @@ otlp_export_schedule_delay_ms = 5000
 
 
 # 本地 OpenBao 取密：BAO_ADDR 由 .env.local 开启，路径和字段映射由项目填写。
-# 字段左侧为应用环境变量，右侧为 KV v2 记录中的字段名。
+# 新应用使用 dev/<应用>/runtime。左侧为环境变量，右侧为 KV v2 字段，默认同名大写。
 [development_secrets]
 mount = "kv"
 path = ""
 [development_secrets.fields]
-# NACOS_PASSWORD = "password"
-# MODEL_API_KEY = "api_key"
+# NACOS_PASSWORD = "NACOS_PASSWORD"
+# MODEL_API_KEY = "MODEL_API_KEY"
