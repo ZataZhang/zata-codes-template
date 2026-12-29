@@ -4,6 +4,8 @@
 
 ## 复用优先
 
+替换实现时，按 [REFACTOR-001](checks/engineering/refactoring.md) 同时核对原有职责和旧实现残留。
+
 新增或修改功能前，先搜索现有实现：
 
 - Python 优先用 `rg` 搜索 `src/backend/core/`、`src/backend/api/`、`src/backend/engines/`

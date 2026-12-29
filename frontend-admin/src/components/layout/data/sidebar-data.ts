@@ -1,16 +1,9 @@
 import { type TFunction } from 'i18next'
 import {
-  LayoutDashboard,
-  Monitor,
-  ListTodo,
-  HelpCircle,
-  Bell,
   Palette,
   Settings,
-  Wrench,
   UserCog,
   Users,
-  Briefcase,
   Activity,
   Building2,
   UserRoundCog,
@@ -18,13 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import type { AdminRole } from '@/api/auth'
-import { type NavGroup, type User } from '../types'
-
-/** 侧边栏占位用户：会话尚未建立或接口未返回时使用。 */
-export const sidebarUser: User = {
-  name: 'User',
-  email: 'user@example.com',
-}
+import { type NavGroup } from '../types'
 
 /**
  * 构造随语言变化的侧边栏导航分组。
@@ -56,21 +43,6 @@ export function createNavGroups(
     {
       title: t('nav.general'),
       items: [
-        {
-          title: t('nav.dashboard'),
-          url: '/',
-          icon: LayoutDashboard,
-        },
-        {
-          title: t('nav.projects'),
-          url: '/projects',
-          icon: Briefcase,
-        },
-        {
-          title: t('nav.tasks'),
-          url: '/tasks',
-          icon: ListTodo,
-        },
         {
           title: t('nav.users'),
           url: '/users',
@@ -111,36 +83,11 @@ export function createNavGroups(
           icon: Settings,
           items: [
             {
-              title: t('nav.profile'),
-              url: '/settings',
-              icon: UserCog,
-            },
-            {
-              title: t('nav.account'),
-              url: '/settings/account',
-              icon: Wrench,
-            },
-            {
               title: t('nav.appearance'),
               url: '/settings/appearance',
               icon: Palette,
             },
-            {
-              title: t('nav.notifications'),
-              url: '/settings/notifications',
-              icon: Bell,
-            },
-            {
-              title: t('nav.display'),
-              url: '/settings/display',
-              icon: Monitor,
-            },
           ],
-        },
-        {
-          title: t('nav.helpCenter'),
-          url: '/help-center',
-          icon: HelpCircle,
         },
       ],
     },

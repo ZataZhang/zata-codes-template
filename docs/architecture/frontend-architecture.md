@@ -2,7 +2,7 @@
 
 本仓库包含两个独立的前端项目，它们都通过 HTTP 接口调用 `src/backend/api/` 暴露的后端能力，但服务不同场景：
 
-- `frontend-admin/`：管理平台（Admin Dashboard），面向已登录的管理员/用户。
+- `frontend-admin/`：管理平台（Admin console），面向已登录的管理员/用户。
 - `frontend-public/`：前台官网（Marketing + App Shell），面向访客和已登录的最终用户。
 
 两者都是浏览器端客户端架构，不属于后端四层 Clean Architecture 的内部依赖图。
@@ -26,8 +26,8 @@ flowchart LR
     end
 
     subgraph Admin["frontend-admin/ 管理平台"]
-        A_LOGIN["/login"]
-        A_DASHBOARD["/dashboard"]
+        A_LOGIN["/sign-in"]
+        A_USERS["/users"]
         A_SETTINGS["/settings"]
     end
 
@@ -44,27 +44,15 @@ flowchart LR
 ```mermaid
 flowchart TD
     Browser["Browser"] --> Entry["src/main.tsx"]
-    Entry --> AppRoot["src/app.tsx"]
-    AppRoot --> Router["TanStack Router"]
-    AppRoot --> SessionProvider["src/auth/SessionProvider.tsx"]
-    AppRoot --> MainApp["src/main-app.tsx"]
-    AppRoot --> Feedback["src/components/ui/sonner.tsx"]
-
-    MainApp --> LoginRoute["/login"]
-    MainApp --> ProtectedRoute["受保护路由"]
-    ProtectedRoute --> RouteGuard["src/auth/RequireSession.tsx"]
-    RouteGuard --> DashboardPage["src/pages/dashboard-page.tsx"]
-    MainApp --> LoginPage["src/pages/login-page.tsx"]
-
-    DashboardPage --> LayoutShell["src/components/\napp-sidebar · site-header · ui/*"]
-    LoginPage --> SessionProvider
-    RouteGuard --> SessionProvider
-
-    SessionProvider --> SessionStore["src/lib/auth/sessionStore.ts"]
-    SessionProvider --> AuthApi["src/api/auth.ts"]
+    Entry --> Router["TanStack Router"]
+    Router --> LoginPage["/sign-in"]
+    Router --> RouteGuard["src/routes/_authenticated/route.tsx"]
+    RouteGuard --> LayoutShell["src/components/layout/authenticated-layout.tsx"]
+    LayoutShell --> UsersPage["/users"]
+    LayoutShell --> SettingsPage["/settings/appearance"]
+    RouteGuard --> SessionStore["src/stores/auth-store.ts"]
+    RouteGuard --> AuthApi["src/api/auth.ts"]
     AuthApi --> ApiClient["src/api/client.ts"]
-    AuthApi --> ApiTypes["src/api/types.ts"]
-    ApiClient --> Backend["src/backend/api/ HTTP API"]
 ```
 
 ## `frontend-public/` 内部架构图
@@ -89,8 +77,7 @@ flowchart TD
 路径：
 
 - `src/main.tsx`
-- `src/app.tsx`
-- `src/main-app.tsx`
+- `src/routes/__root.tsx`
 
 职责：
 
@@ -102,9 +89,8 @@ flowchart TD
 
 路径：
 
-- `src/auth/SessionProvider.tsx`
-- `src/auth/RequireSession.tsx`
-- `src/lib/auth/sessionStore.ts`
+- `src/routes/_authenticated/route.tsx`
+- `src/stores/auth-store.ts`
 
 职责：
 
@@ -116,7 +102,7 @@ flowchart TD
 
 路径：
 
-- `src/pages/`
+- `src/features/`
 - `src/hooks/`
 
 职责：

@@ -1,6 +1,6 @@
 # 管理平台前端
 
-本目录提供 Agent Platform 的管理界面。项目使用 Vite、React、TanStack Router、Tailwind CSS 和 shadcn/ui。
+后台登录后默认进入用户管理（`/users`），`/settings` 进入外观设置。项目使用 Vite、React、TanStack Router、Tailwind CSS 和 shadcn/ui。
 第三方代码的许可与版权声明见 [LICENSE](LICENSE)。
 
 ## 技术栈
@@ -40,13 +40,13 @@ pnpm build
 frontend-admin/
 ├── src/
 │   ├── api/          # HTTP 客户端与认证 API
-│   ├── auth/         # 会话 Provider 与路由守卫
+│   ├── stores/       # 会话状态
 │   ├── components/   # 共享组件与 shadcn/ui
 │   ├── features/     # 按业务领域组织的页面模块
 │   ├── hooks/        # React hooks
 │   ├── lib/          # 工具函数与配置
-│   ├── pages/        # 路由级页面
-│   └── app.tsx       # 应用根组件
+│   ├── routes/       # 文件路由与访问控制
+│   └── main.tsx      # 应用入口
 ├── index.html
 ├── vite.config.ts
 └── Dockerfile
@@ -56,7 +56,7 @@ frontend-admin/
 
 - 开发时，Vite 将 `/api/*` 代理到 `http://localhost:8000`。
 - 生产 Compose 环境中，Nginx 从 `BACKEND_UPSTREAM` 读取专属后端网络别名，再将 `/api/*` 代理到该地址；Dokploy 和 VPS 栈按 Compose 项目名生成该别名。
-- 认证使用后端签发的 HTTP-only `session_id` cookie。
+- 认证使用后端签发的 HTTP-only `admin_session_id` cookie。
 
 ## 容器化
 

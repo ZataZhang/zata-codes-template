@@ -1,6 +1,7 @@
-import { type SVGProps } from 'react'
+import { useId, type SVGProps } from 'react'
 import { Root as Radio, Item } from '@radix-ui/react-radio-group'
 import { CircleCheck, RotateCcw, Settings } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { IconDir } from '@/assets/custom/icon-dir'
 import { IconLayoutCompact } from '@/assets/custom/icon-layout-compact'
 import { IconLayoutDefault } from '@/assets/custom/icon-layout-default'
@@ -131,12 +132,13 @@ function RadioGroupItem({
   }
   isTheme?: boolean
 }) {
+  const descriptionId = useId()
   return (
     <Item
       value={item.value}
       className={cn('group outline-none', 'transition duration-200 ease-in')}
       aria-label={`Select ${item.label.toLowerCase()}`}
-      aria-describedby={`${item.value}-description`}
+      aria-describedby={descriptionId}
     >
       <div
         className={cn(
@@ -164,24 +166,22 @@ function RadioGroupItem({
           aria-hidden='true'
         />
       </div>
-      <div
-        className='mt-1 text-xs'
-        id={`${item.value}-description`}
-        aria-live='polite'
-      >
+      <div className='mt-1 text-xs' id={descriptionId} aria-live='polite'>
         {item.label}
       </div>
     </Item>
   )
 }
 
-/** Render the ThemeConfig component. */
-function ThemeConfig() {
+/** 设置页与配置抽屉共用主题预览和重置操作。 */
+export function ThemeConfig() {
+  const descriptionId = useId()
+  const { t } = useTranslation()
   const { defaultTheme, theme, setTheme } = useTheme()
   return (
     <div>
       <SectionTitle
-        title='Theme'
+        title={t('commandMenu.theme')}
         showReset={theme !== defaultTheme}
         onReset={() => setTheme(defaultTheme)}
         resetAriaLabel='Reset theme preference to default'
@@ -191,29 +191,29 @@ function ThemeConfig() {
         onValueChange={setTheme}
         className='grid w-full max-w-md grid-cols-3 gap-4'
         aria-label='Select theme preference'
-        aria-describedby='theme-description'
+        aria-describedby={descriptionId}
       >
         {[
           {
             value: 'system',
-            label: 'System',
+            label: t('commandMenu.system'),
             icon: IconThemeSystem,
           },
           {
             value: 'light',
-            label: 'Light',
+            label: t('commandMenu.light'),
             icon: IconThemeLight,
           },
           {
             value: 'dark',
-            label: 'Dark',
+            label: t('commandMenu.dark'),
             icon: IconThemeDark,
           },
         ].map((item) => (
           <RadioGroupItem key={item.value} item={item} isTheme />
         ))}
       </Radio>
-      <div id='theme-description' className='sr-only'>
+      <div id={descriptionId} className='sr-only'>
         Choose between system preference, light mode, or dark mode
       </div>
     </div>

@@ -1,14 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { ChevronsUpDown, LogOut, Palette } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import {
-  BadgeCheck,
-  Bell,
-  ChevronsUpDown,
-  CreditCard,
-  LogOut,
-  Sparkles,
-} from 'lucide-react'
+import { loadManifest, type WhatsNewPayload } from '@/lib/whats-new'
 import useDialogState from '@/hooks/use-dialog-state'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
@@ -27,7 +21,6 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { SignOutDialog } from '@/components/sign-out-dialog'
-import { loadManifest, type WhatsNewPayload } from '@/lib/whats-new'
 
 type NavUserProps = {
   user: {
@@ -98,8 +91,8 @@ export function NavUser({ user }: NavUserProps) {
                       <span
                         className={
                           build.mode === 'production'
-                            ? 'rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300'
-                            : 'rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300'
+                            ? 'rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold tracking-wider text-emerald-700 uppercase dark:text-emerald-300'
+                            : 'rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold tracking-wider text-amber-700 uppercase dark:text-amber-300'
                         }
                       >
                         {build.mode}
@@ -110,29 +103,10 @@ export function NavUser({ user }: NavUserProps) {
               )}
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
-                <DropdownMenuItem>
-                  <Sparkles />
-                  {t('userMenu.upgrade')}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
                 <DropdownMenuItem asChild>
-                  <Link to='/settings/account'>
-                    <BadgeCheck />
-                    {t('nav.account')}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link to='/settings'>
-                    <CreditCard />
-                    {t('userMenu.billing')}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link to='/settings/notifications'>
-                    <Bell />
-                    {t('nav.notifications')}
+                  <Link to='/settings/appearance'>
+                    <Palette />
+                    {t('nav.appearance')}
                   </Link>
                 </DropdownMenuItem>
               </DropdownMenuGroup>

@@ -18,13 +18,16 @@ export const Route = createFileRoute('/_authenticated')({
     }
     if (
       session.role === 'org' &&
+      !['/settings', '/settings/', '/settings/appearance'].includes(
+        location.pathname
+      ) &&
       !['/users', '/agents', '/run-tracing'].some(
         (allowedPath) =>
           location.pathname === allowedPath ||
           location.pathname.startsWith(`${allowedPath}/`)
       )
     ) {
-      throw redirect({ to: '/agents' })
+      throw redirect({ to: '/users' })
     }
   },
   component: AuthenticatedLayout,

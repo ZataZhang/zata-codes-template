@@ -47,6 +47,7 @@ extra_css:
 nav:
   - 首页: index.md
   - 快速开始: getting-started.md
+  - 新项目初始化清单: guides/project-initialization.md
   - AI 规范:
       - 概览: ai-standards/index.md
       - 共享 Checks:

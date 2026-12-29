@@ -28,11 +28,11 @@ const CHINESE_SIGN_IN_TITLE = '欢迎回来'
  * 品牌面板底部版权文案（`auth.copyright`）的稳定片段。
  *
  * 该 key 带 `{{year}}` 插值，是本仓库最容易踩坑的一处：i18next 只认 `{{var}}`，
- * 写成 ICU 的 `{var}` 不会报错，而是把占位符原样渲染成 `© {year} Zata.`。
+ * 写成 ICU 的 `{var}` 不会报错，而是把占位符原样渲染成 `© {year}`。
  * 因此这里既断言年份已代入，也断言不再残留花括号。
  */
-const COPYRIGHT_MARKER_ENGLISH = 'Zata. All rights reserved.'
-const COPYRIGHT_MARKER_CHINESE = 'Zata. 保留所有权利。'
+const COPYRIGHT_MARKER_ENGLISH = 'All rights reserved.'
+const COPYRIGHT_MARKER_CHINESE = '保留所有权利。'
 
 test.describe('admin frontend locale', () => {
   /**

@@ -71,7 +71,7 @@ test("seed admin signs in with OIDC and password login remains available", async
   expect(callbackResponse.status()).toBe(302);
 
   await expect(page).not.toHaveURL(/\/sign-in/);
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
   const adminSessionCookie = (
     await page.context().cookies(getAdminBaseUrl())
   ).find((cookie) => cookie.name === "admin_session_id");
@@ -89,7 +89,7 @@ test("seed admin signs in with OIDC and password login remains available", async
   await saveEvidenceScreenshot(
     page,
     adminOidcPrdStem,
-    "rv-1-admin-dashboard.png",
+    "rv-1-admin-users.png",
   );
 
   // 新建浏览器上下文，验证服务端会话可在浏览器重开后继续使用。
@@ -145,7 +145,7 @@ test("seed admin signs in with OIDC and password login remains available", async
   ).toBeTruthy();
   expect(reboundCallbackResponse.status()).toBe(302);
   await expect(
-    reboundBrowserPage.getByRole("heading", { name: "Dashboard" }),
+    reboundBrowserPage.getByRole("heading", { name: "Users" }),
   ).toBeVisible();
   const reboundAdminSession = await readApiResponseFromPage<{
     user_id: string;
@@ -172,7 +172,7 @@ test("seed admin signs in with OIDC and password login remains available", async
     .fill(adminCredentials.password);
   await passwordBrowserPage.getByTestId("admin-login-submit-button").click();
   await expect(
-    passwordBrowserPage.getByRole("heading", { name: "Dashboard" }),
+    passwordBrowserPage.getByRole("heading", { name: "Users" }),
   ).toBeVisible();
   const passwordAdminSession = await readApiResponseFromPage<{
     user_id: string;

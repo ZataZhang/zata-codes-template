@@ -25,3 +25,9 @@ allowBuilds:
 # 后台或自动化入口没有可供清理确认使用的 TTY；依赖预检可安全重建
 # 与当前 pnpm 配置不一致的 node_modules。
 confirmModulesPurge: false
+
+# 两端使用不同主版本的 Zod，表单解析器应从调用方解析类型。
+packageExtensions:
+  '@hookform/resolvers':
+    peerDependencies:
+      zod: '^3.25 || ^4'

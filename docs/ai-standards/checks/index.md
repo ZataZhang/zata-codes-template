@@ -8,7 +8,7 @@
 | 重试、扣费、消息投递、外部超时、任务中断、并发刷新、异步目标切换、可选字段异常、批量部分成功、进程内会话记忆与旁路动作 | [重试与故障恢复](reliability/recovery.md) | RECOVERY-001 进展、002 幂等、003 未知结果、004 恢复、005 失败摘要、006 修改重试目标、007 可选字段降级、008 刷新与目标切换、009 会话续传、010 记忆回填与旁路同步、011 发布服务离线、012 旧版定义摘要 |
 | 迁移脚本、分支合并、旧数据、数据库方言、应用启动升级或迁移日志配置 | [Alembic 数据库迁移](database/alembic.md) | ALEMBIC-001 迁移链、002 数据兼容、003 宿主日志 |
 | 确认框迁移、桌面宿主替换同步确认 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-004 取消与写入时序 |
-| 删除组件、替换实现、迁移入口、删除回归测试 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-001 原有职责的去向 |
+| 删除组件、替换实现、迁移入口、清理模板残留、删除回归测试 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-001 原有职责与旧实现残留 |
 | 生成测试凭据、复用服务或切换测试目标 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-002 凭据与目标一致 |
 | 外部调用、异常与连接清理日志 | [外部错误与日志](engineering/external-error-logging.md) | LOG-001 外部错误回显 |
 | 项目复制、发布包裁剪、依赖排除 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-003 产物独立运行 |

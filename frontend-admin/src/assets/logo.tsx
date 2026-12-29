@@ -17,7 +17,7 @@ export function Logo({ className, ...props }: SVGProps<SVGSVGElement>) {
       className={cn('size-6', className)}
       {...props}
     >
-      <title>Agent Platform</title>
+      <title>Admin console</title>
       <circle cx='12' cy='5.5' r='2.5' />
       <circle cx='5.5' cy='18' r='2.5' />
       <circle cx='18.5' cy='18' r='2.5' />

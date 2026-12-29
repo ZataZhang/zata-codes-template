@@ -9,7 +9,7 @@ test.use({
 })
 
 test.describe('admin sign-in smoke', () => {
-  test('admin sign-in form logs in and redirects to dashboard', async ({ page }) => {
+  test('admin sign-in form logs in and redirects to users', async ({ page }) => {
     const credentials = getAdminCredentials()
 
     await page.goto('/sign-in')
@@ -19,7 +19,15 @@ test.describe('admin sign-in smoke', () => {
     await page.getByTestId('admin-login-password-input').fill(credentials.password)
     await page.getByTestId('admin-login-submit-button').click()
 
-    await expect(page).not.toHaveURL(/\/sign-in/)
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+    await expect(page).toHaveURL(/\/users\/?$/)
+    await expect(page.locator('a[href="/tasks"], a[href="/projects"], a[href="/help-center"]')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible()
+    await page.goto('/settings')
+    await expect(page).toHaveURL(/\/settings\/appearance$/)
+    await expect(page.getByRole('heading', { name: 'Appearance' })).toBeVisible()
+    const font = page.getByRole('combobox', { name: 'Font' })
+    await font.selectOption('manrope')
+    await page.reload()
+    await expect(font).toHaveValue('manrope')
   })
 })
