@@ -216,6 +216,17 @@ AST 依赖图规则：
 闭包/循环/删除/子目录 conftest 行为、免测/未知分类、基线补拉失败回退与 Nightly 去重；
 `tests/guards/shared/test_tier_recipes.py` 守护共享 recipe 参数与空选集行为。
 
+### 动态依赖与专项测试
+
+根目录 `.gitignore` 的变更交给守卫测试，`tasks/evidence/<任务>/evidence.json` 关联证据守卫。
+仅处理现存普通文件，其他未知 JSON 和未覆盖的删除仍回退全量。
+
+项目可以在 `tests/ci-test-map.json` 中按组列出 `paths` 和 `tests` 两个非空数组。
+两者都使用仓库相对完整路径，不接受通配匹配。示例为
+`[{"paths":["src/forms/schema.json"],"tests":["tests/test_forms.py"]}]`。
+所有命中组与 AST 关联测试取并集。修改映射本身、映射损坏、命中组缺少测试、
+全局配置变化或存在未知影响时执行全量。新增脚本和资源需单独登记，不能直接豁免整个目录。
+
 ### CI：PR 与 main 常规推送纯增量
 
 模板保留 PostgreSQL、MySQL 两个并行任务。每个任务只为当前数据库指定镜像，另一个服务的
