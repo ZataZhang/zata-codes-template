@@ -24,7 +24,9 @@ export function AuthLayout({ children }: AuthLayoutProps) {
 
         <div className='relative z-10 flex items-center gap-2'>
           <Logo className='size-7 text-white' />
-          <span className='text-xl font-semibold tracking-tight'>Zata</span>
+          <span className='text-xl font-semibold tracking-tight'>
+            {t('auth.consoleName')}
+          </span>
         </div>
 
         <div className='relative z-10 max-w-md'>
@@ -48,7 +50,10 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           </ul>
         </div>
 
-        <div className='relative z-10 text-sm text-zinc-500' data-testid='admin-auth-copyright'>
+        <div
+          className='relative z-10 text-sm text-zinc-500'
+          data-testid='admin-auth-copyright'
+        >
           {t('auth.copyright', { year: new Date().getFullYear() })}
         </div>
       </div>
@@ -59,7 +64,9 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           <div className='flex items-center justify-between gap-2'>
             <div className='flex items-center gap-2 lg:hidden'>
               <Logo className='size-6' />
-              <span className='text-lg font-semibold tracking-tight'>Zata</span>
+              <span className='text-lg font-semibold tracking-tight'>
+                {t('auth.consoleName')}
+              </span>
             </div>
             <LanguageSwitcher className='ms-auto flex items-center gap-1' />
           </div>

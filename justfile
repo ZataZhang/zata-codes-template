@@ -910,6 +910,7 @@ copy name force='':
         --exclude='.next' \
         --exclude='.turbo' \
         --exclude='.cache' \
+        --exclude='/tests/playwright-e2e/.auth/' \
         --exclude='playwright-report' \
         --exclude='test-results' \
         --exclude='coverage' \
@@ -927,6 +928,7 @@ copy name force='':
         --exclude='/scripts/shared/view/inline_diff.py' \
         --exclude='/skills' \
         --exclude='/tasks/evidence/' \
+        --exclude='/docs/guides/project-initialization.md' \
         --exclude='/project-capabilities' \
         "${skill_excludes[@]}" \
         --exclude='/tests/test_project_capabilities_distribution.py' \
@@ -1017,6 +1019,11 @@ copy name force='':
     echo "Setting up project-specific database..."
     uv run python "$TEMPLATE_DIR/scripts/shared/template/setup_copied_database.py" "$PROJECT_NAME" "$NEW_DIR"
 
+    # 强制复制时保留目标项目已经填写的能力选择。
+    checklist="docs/guides/project-initialization.md"
+    if [[ ! -e "$NEW_DIR/$checklist" ]]; then
+        cp "$TEMPLATE_DIR/$checklist" "$NEW_DIR/$checklist"
+    fi
     echo "Resetting README.md to template..."
     python3 "$TEMPLATE_DIR/scripts/shared/template/generate_readme.py" "$PROJECT_NAME" "$NEW_DIR/README.md"
 
@@ -1053,6 +1060,7 @@ copy name force='':
         printf 'FRONTEND_PUBLIC_PORT=%s\n' "$frontend_public_random_port"
     } > "$run_state_file"
 
+    echo "Next: review $NEW_DIR/$checklist and configure DATABASE_URL and REDIS_URL in .env.local."
     if [[ "$create_initial_commit" == "false" ]]; then
         echo "Skipping initial commit for the nested copy."
         exit 0

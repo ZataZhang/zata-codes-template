@@ -8,7 +8,7 @@ import {
   SidebarHeader,
   SidebarRail,
 } from '@/components/ui/sidebar'
-import { createNavGroups, sidebarUser } from './data/sidebar-data'
+import { createNavGroups } from './data/sidebar-data'
 import { NavGroup } from './nav-group'
 import { NavUser } from './nav-user'
 import { AppTitle } from './app-title'
@@ -24,7 +24,7 @@ export function AppSidebar() {
         name: auth.user.display_name,
         email: auth.user.username,
       }
-    : sidebarUser
+    : null
 
   const navGroups = createNavGroups(t, auth.user?.role ?? null)
 
@@ -39,7 +39,7 @@ export function AppSidebar() {
         ))}
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={user} />
+        {user && <NavUser user={user} />}
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

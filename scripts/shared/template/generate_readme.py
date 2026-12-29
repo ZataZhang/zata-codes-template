@@ -20,7 +20,10 @@ English | [简体中文](README.zh.md)
 
 ## Quick Start
 
-Before starting, set `DATABASE_URL` in `.env.local` to the connection URL for your project database.
+Review the [project setup checklist](docs/guides/project-initialization.md) before development.
+Record which features to keep, replace, remove or defer.
+
+Before starting, configure `DATABASE_URL` and `REDIS_URL` in `.env.local`.
 The template does not retain local credentials after database setup.
 See [configuration](docs/guides/configuration.md).
 
@@ -70,7 +73,9 @@ Put non-sensitive defaults in `config.toml` and local environment variables or s
 
 ## 快速开始
 
-启动前，在 `.env.local` 中设置指向项目数据库的 `DATABASE_URL`。
+首次业务改造前，填写[新项目初始化清单](docs/guides/project-initialization.md)，明确保留、替换、移除和暂缓的能力。
+
+启动前，在 `.env.local` 中设置 `DATABASE_URL` 和 `REDIS_URL`。
 模板建库后不会保留本机凭据，详见[配置指南](docs/guides/configuration.md)。
 
 ```bash

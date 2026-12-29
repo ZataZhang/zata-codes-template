@@ -1,3 +1,4 @@
+import i18n from '@/i18n/init'
 import { clearCookies } from '@/test-utils/cookies'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, type RenderResult } from 'vitest-browser-react'
@@ -39,7 +40,8 @@ async function openDrawer(screen: RenderResult) {
 }
 
 describe('ConfigDrawer (integration)', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en')
     vi.clearAllMocks()
 
     clearCookies()

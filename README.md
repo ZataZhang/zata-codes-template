@@ -131,6 +131,8 @@ From the template repository, run:
 just copy my-app
 ```
 
+Review the [project setup checklist](docs/guides/project-initialization.md) before adapting the template. Record which features to keep, replace, remove or defer.
+
 This creates `my-app/` in the parent directory, applies the project name, initializes Git, and creates an initial commit. Before running it, make sure the local database is configured and your Git username and email are set. Then enter the new directory:
 
 ```bash

@@ -107,19 +107,14 @@ async function run() {
       await page.getByTestId('login-submit-button').click()
 
       try {
-        await page.waitForURL(`${baseURL}/dashboard`, { timeout: 10_000 })
+        await page.waitForURL(`${baseURL}/app/dashboard`, { timeout: 10_000 })
         await page.getByRole('main').waitFor({ state: 'visible' })
         await narrate(page, '登录成功，进入 Dashboard')
 
-        await page.goto(`${baseURL}/projects`, { waitUntil: 'networkidle' })
+        await page.goto(`${baseURL}/app/settings`, { waitUntil: 'networkidle' })
         await page.getByRole('main').waitFor({ state: 'visible' })
         await sleep(800)
-        await narrate(page, '业务页面：Projects')
-
-        await page.goto(`${baseURL}/tasks`, { waitUntil: 'networkidle' })
-        await page.getByRole('main').waitFor({ state: 'visible' })
-        await sleep(800)
-        await narrate(page, '业务页面：Tasks')
+        await narrate(page, '账号设置')
       } catch {
         await narrate(page, '后端未启动，跳过登录后流程', 2_000)
       }

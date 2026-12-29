@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { Menu, X } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { useTranslation } from 'react-i18next'
 import { Logo } from '@/assets/logo'
+import { cn } from '@/lib/utils'
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -12,6 +13,7 @@ import { Button } from '../ui/button'
 
 /** 渲染管理后台的通用名称与标识。 */
 export function AppTitle() {
+  const { t } = useTranslation()
   const { setOpenMobile } = useSidebar()
   return (
     <SidebarMenu>
@@ -29,8 +31,9 @@ export function AppTitle() {
             >
               <Logo className='size-7 shrink-0' />
               <span className='grid min-w-0'>
-                <span className='truncate font-bold'>Agent Platform</span>
-                <span className='truncate text-xs'>Administration</span>
+                <span className='truncate font-bold'>
+                  {t('auth.consoleName')}
+                </span>
               </span>
             </Link>
             <ToggleSidebar />

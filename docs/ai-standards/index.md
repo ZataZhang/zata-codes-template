@@ -8,6 +8,8 @@
 - 让 GitHub Copilot、Claude、Cursor、Codex 等入口共享同一套规则
 - 避免 `AGENTS.md`、`CLAUDE.md`、`.github/copilot-instructions.md` 之类入口文件各自膨胀成独立规范正文
 
+首次改造派生项目时，若存在 `docs/guides/project-initialization.md`，先核对其中的能力选择。结合首版流程确认待定项，避免把样例当成业务需求。
+
 ## Source Of Truth
 
 本目录是 AI 规范的主入口，但不是唯一的详细技术文档来源。
