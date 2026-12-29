@@ -344,20 +344,22 @@ jobs:
             echo "Expected exactly one release archive, found ${#release_archives[@]}."
             exit 1
           fi
+          test -s "${release_archives[0]}" || { echo "::error::Release ZIP is empty"; exit 1; }
           echo "release_archive_path=${release_archives[0]}" >> "$GITHUB_OUTPUT"
 
+      # 自动检查只在工作区验证 ZIP，手动运行时才提供临时下载。
       - name: Upload release smoke artifact
+        if: github.event_name == 'workflow_dispatch' && matrix.database == 'PostgreSQL'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: template-release-${{ github.sha }}
           path: ${{ steps.release_archive.outputs.release_archive_path }}
           if-no-files-found: error
-          # 每次 push 都会生成一份纯冒烟产物，保留过久会吃满账户的
-          # Actions 存储配额；正式发布物走 cd.yml + GitHub Releases，
-          # 不受此处影响。retention-days 仅作 prune 步骤失败时的兜底。
-          retention-days: 3
+          retention-days: 1
 
       - name: Prune old CI artifacts (keep latest 3 per prefix)
+        if: matrix.database == 'PostgreSQL'
         # 数量封顶：无论 CI 频率多高，同前缀制品只保留最新 3 份。
         # 按天数保留在高频 CI 下仍会累积吃满账户存储配额，故上传后立即裁剪。
         # 走 REST 而不是 gh：自建 runner 上没装 gh，而旧写法 `gh api ... | xargs -r`
@@ -546,6 +548,7 @@ jobs:
 
       - name: Upload Playwright report
         if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ github.run_id }}
@@ -555,8 +558,7 @@ jobs:
             frontend-public/frontend.log
             frontend-admin/admin.log
           if-no-files-found: ignore
-          # 失败诊断产物，排查窗口一周足够。
-          retention-days: 7
+          retention-days: 1
 
   report-main-failure:
     name: Report main CI failure

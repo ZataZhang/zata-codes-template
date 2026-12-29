@@ -18,7 +18,10 @@
    - 执行内容：`uv sync --all-extras --all-groups --frozen`、`pre-commit`、本地测试集、`mkdocs build --strict`、发布包烟雾构建。
 2. `cd.yml`
    - 触发时机：推送 `v*` 标签、手动触发。
-   - 执行内容：重复执行发布前校验，生成 `dist/*.zip`，上传构建产物；当事件来自标签推送时，同时创建 GitHub Release。
+   - 标签推送时，检查通过后将工作区内唯一的非空 ZIP 直接附到 GitHub Release。构建、附件匹配或正式发布失败会阻断任务。无需先上传 Actions 制品。
+   - 手动运行 Release 仅验证和打包，不创建正式版本。运行摘要中的 `Temporary ZIP upload` 表示临时副本的上传结果。
+
+两个数据库任务均验证打包，手动 CI 仅由 PostgreSQL 任务上传一份。自动 CI 不上传发布包。需要下载时手动运行 CI 或 Release，临时 ZIP 保留 1 天。配额不足时可选上传失败不改变构建和测试结论。排查见[制品与正式发布检查](../ai-standards/checks/engineering/release-artifacts.md)。
 
 如果下游项目直接继承此模板，通常只需要根据自身情况调整：
 

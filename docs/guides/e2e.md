@@ -106,7 +106,7 @@ HTML 报告仍固定在 `tests/playwright-e2e/playwright-report/`，方便 `just
 CI 用 `retain-on-failure`。CI 若也录全程，每次失败都会把**所有**用例的 `video.webm` 一起打进
 `playwright-report-*` 制品（实测每份 ~20MB），很快吃满账户的 Actions 存储配额；失败证据本来
 就由 `trace: 'retain-on-failure'` 与截图提供。注意 Playwright CLI 不接受 `--video` 参数，
-视频模式只能由配置决定。
+视频模式只能由配置决定。失败报告保留 1 天，上传失败不会覆盖测试结论。
 
 ## 按 PRD 收集 E2E 证据
 
