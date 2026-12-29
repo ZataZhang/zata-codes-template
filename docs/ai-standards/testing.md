@@ -626,4 +626,6 @@ HTML 报告仍固定在 `tests/playwright-e2e/playwright-report/`，可用 `just
 
 PR 必须包含当前基线并通过 Alembic 单头检查，才会启动后续构建、测试与打包。基线落后时先更新分支再重跑。
 
+派生项目按影响范围选择任务时，可用 `scripts.shared.testing.verified_pr.changed_paths(base_sha)` 检查第一父提交和完整路径。空集或读取异常时运行全量。路径白名单和用例清单由项目维护。主干从同一基线重新计算检查集合，再传给 `verified_run(required_jobs, skipped_jobs=..., matrix_pattern=...)`。成功项与预期跳过项必须各出现一次，互斥矩阵的其他分片不得出现。任务汇总成功不能替代分片证据。
+
 main 推送时，`nightly-precheck` 核对同仓已合并 PR、推送前的第一父提交、PR 运行标题中的基线、PR 头与合并结果的 Git 文件树，并检查合并前最近一次匹配运行和工作流列出的必需任务均成功。全部匹配才复用，来源链接见任务摘要。直接推送、证据不全、接口异常或文件树不同都会执行原检查。PR、手动运行和定时全量不使用该快捷路径。变更任务名或矩阵时同步调整 `verified_pr.py` 的调用参数。复用时不写入新的全量用例数基线。
