@@ -123,3 +123,34 @@ def test_unavailable_evidence_runs_checks(evidence, monkeypatch, error):
     """网络、响应或 Git 异常都不能减少测试。"""
     monkeypatch.setattr(proof, "_api", Mock(side_effect=error))
     assert proof.verified_run({"Python"}) is None
+
+
+def test_routed_jobs_require_exact_evidence(evidence):
+    """只复用按本次范围独立算出的成功、跳过及互斥矩阵组合。"""
+    report = evidence[2]
+    expected = {"skipped_jobs": frozenset({"Docs"}), "matrix_pattern": r"Shard \d+/\d+"}
+    assert proof.verified_run({"Python"}, **expected) is None
+    report["jobs"].append({"name": "Docs", "conclusion": "skipped"})
+    report["total_count"] = 2
+    assert proof.verified_run({"Python"}, **expected) == 5
+    assert proof.verified_run({"Python", "Docs"}, **expected) is None
+    report["jobs"][1]["conclusion"] = "success"
+    assert proof.verified_run({"Python"}, **expected) is None
+    report["jobs"][1]["conclusion"] = "skipped"
+    report["jobs"].append({"name": "Shard 2/2", "conclusion": "success"})
+    report["total_count"] = 3
+    assert proof.verified_run({"Python"}, **expected) is None
+
+
+def test_changed_paths_require_complete_parent_diff(monkeypatch):
+    """不接受截断的记录，改名按删除和新增处理，不依赖行分隔。"""
+    git_output = Mock()
+    monkeypatch.setattr(proof.subprocess, "check_output", git_output)
+    git_output.side_effect = ["other"]
+    assert not proof.changed_paths("parent")
+    for changes in (b"", b"A\0new", b"D\0old\0A\0new\0", b"T\0file\0"):
+        git_output.side_effect = ["parent", changes]
+        assert not proof.changed_paths("parent")
+    git_output.side_effect = ["parent", b"M\0line\nbreak\0A\0new\0"]
+    assert proof.changed_paths("parent") == {"line\nbreak", "new"}
+    assert "--no-renames" in git_output.call_args.args[0]

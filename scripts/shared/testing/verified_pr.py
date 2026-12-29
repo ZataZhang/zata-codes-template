@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.request
@@ -60,11 +61,45 @@ def _matching_run(merge_sha: str, base_sha: str, tree_sha: str) -> int | None:
     return int(latest["id"])
 
 
-def verified_run(required_jobs: set[str]) -> int | None:
+def changed_paths(base_sha: str) -> set[str]:
+    """读取已验证第一父提交到 HEAD 的新增及修改路径，空集表示不能缩小检查范围。
+
+    Args:
+        base_sha: 事件中记录的目标分支或推送前提交。
+
+    Returns:
+        完整的变更路径集。删除、重命名、类型变化、空差异或基线不符时返回空集。
+
+    Raises:
+        subprocess.CalledProcessError: Git 无法读取提交或差异。
+    """
+    if not base_sha:
+        return set()
+    parent = subprocess.check_output(["git", "rev-parse", "HEAD^1"], encoding="utf-8").strip()
+    if parent != base_sha:
+        return set()
+    # 二进制读取保留路径里的换行，禁用改名检测使旧路径以删除出现。
+    raw = subprocess.check_output(
+        ["git", "diff", "--no-renames", "--name-status", "-z", parent, "HEAD", "--"]
+    ).decode("utf-8")
+    fields = raw.split("\0")
+    if fields.pop() or len(fields) % 2 or set(fields[::2]) - {"A", "M"}:
+        return set()
+    return set(fields[1::2])
+
+
+def verified_run(
+    required_jobs: set[str],
+    *,
+    skipped_jobs: frozenset[str] = frozenset(),
+    matrix_pattern: str = "",
+) -> int | None:
     """核对推送边界、文件树和所有必需任务，证据不完整时执行原检查。
 
     Args:
         required_jobs: 必须在同一次 PR 运行中成功的任务名。
+        skipped_jobs: 必须存在且明确跳过的任务名，由调用方按本次变更独立推导。
+        matrix_pattern: 匹配实际矩阵任务名的正则。匹配的任务必须全部在计划中。
 
     Returns:
         可复用的运行编号，无法确认时返回空值。
@@ -88,8 +123,16 @@ def verified_run(required_jobs: set[str]) -> int | None:
         jobs = report["jobs"]
         if report["total_count"] != len(jobs):
             return None
-        for name in required_jobs:
-            if [job["conclusion"] for job in jobs if job["name"] == name] != ["success"]:
+        if required_jobs & skipped_jobs:
+            return None
+        if matrix_pattern and any(
+            re.fullmatch(matrix_pattern, job["name"]) and job["name"] not in required_jobs
+            for job in jobs
+        ):
+            return None
+        for name in required_jobs | skipped_jobs:
+            expected = "skipped" if name in skipped_jobs else "success"
+            if [job["conclusion"] for job in jobs if job["name"] == name] != [expected]:
                 return None
         return run_id
     except (
