@@ -76,6 +76,7 @@ testmon 2.2 的 `TestmonData._init_for_local_run` 和 `fetch_or_create_environme
 | `just ai commit [claude\|kimi]` | 先跑 `just test`，再由 AI 暂存相关文件并直接提交；只修复本次改动引起的测试失败 |
 | `just ai implement <prd-file> [claude\|kimi]` | 按 PRD 实现功能 |
 | `just install-push-guard` | 每份克隆安装一次本地 main 防误推钩子，不覆盖自定义钩子 |
+| `just github-init [--apply]` | 默认预览新仓库的[协作设置和标签](../guides/github-issues.md)，仅 `--apply` 写入 GitHub |
 | `just github-labels [--apply]` | 默认预览，显式补建 [Issue 基础标签](../guides/github-issues.md) |
 | `just pr-merge <编号> [--dry-run]` | 按 [PR 合并指南](../guides/pr-merge.md) 核对现有 PR，默认等待 CI，通过后 Squash 合并 |
 | `just ai pr <context.json> [auto\|only\|confirm] [wait-seconds]` | 当前对话提供原话/任务/验收上下文，创建或复用 Issue/PR；检测规则后合并，primary worktree 调用时返回默认分支，隔离 worktree 合并后安全检查通过即清理本次 worktree 与分支，否则输出原因及后续步骤 |

@@ -1,6 +1,6 @@
 # GitHub 推送与 PR 合并
 
-新项目先按 [Issue 提交与分流](github-issues.md) 初始化标签。已有项目通过 `just sync-template` 一起选取共享命令、钩子、GitHub 脚本、模板、工作流和测试。旧同步器若看不到新条目，先同步 `scripts/shared/template/sync_template.sh` 再运行一次。项目自有的 CI 和 MkDocs 导航需单独核对。已定义同名命令的项目会优先使用自己的版本。
+新项目先按 [GitHub 仓库初始化](github-issues.md) 预览并应用协作设置和标签。已有项目通过 `just sync-template` 一起选取共享命令、钩子、GitHub 脚本、模板、工作流和测试。旧同步器若看不到新条目，先同步 `scripts/shared/template/sync_template.sh` 再运行一次。项目自有的 CI 和 MkDocs 导航需单独核对。已定义同名命令的项目会优先使用自己的版本。
 
 ## 防止误推 main
 

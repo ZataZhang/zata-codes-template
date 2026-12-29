@@ -54,3 +54,67 @@ def test_install_guard(tmp_path, monkeypatch):
     hook.write_text("custom", encoding="utf-8")
     assert subprocess.run(install).returncode != 0
     assert hook.read_text(encoding="utf-8") == "custom"
+
+
+@pytest.mark.parametrize(
+    "scenario", ["preview", "apply", "unchanged", "denied", "mismatch", "retry"]
+)
+def test_repository_defaults(monkeypatch, scenario):
+    """验证只读预览、最小写入、回读失败及中断后重试。"""
+    from scripts.shared.github import repository_setup
+
+    repository = "org/repo"
+    endpoint = f"repos/{repository}"
+    permissions = f"{endpoint}/actions/permissions"
+    configured = scenario in {"unchanged", "retry"}
+    settings = {
+        **repository_setup.DEFAULTS,
+        "full_name": repository,
+        "permissions": {"admin": scenario != "denied"},
+        "archived": False,
+        "has_discussions": configured,
+        "has_wiki": not configured,
+        "has_projects": configured,
+        "allow_auto_merge": True,
+    }
+    actions = {"enabled": scenario == "unchanged", "allowed_actions": "selected"}
+    responses = {endpoint: settings, permissions: actions}
+    writes = []
+
+    def read(command, **kwargs):
+        if command[1] == "repo":
+            return repository
+        if command[-1].endswith("labels?per_page=100"):
+            return "[[]]"
+        return json.dumps(responses[command[-1]])
+
+    def write(command, **kwargs):
+        if "POST" in command:
+            return
+        target = command[5]
+        changes = json.loads(kwargs["input"])
+        writes.append((command[4], target, changes))
+        if scenario != "mismatch":
+            responses[target].update(changes)
+
+    monkeypatch.setattr(subprocess, "check_output", read)
+    writer = Mock(side_effect=write)
+    monkeypatch.setattr(subprocess, "run", writer)
+    monkeypatch.setattr(
+        sys, "argv", ["github-init"] + ([] if scenario == "preview" else ["--apply"])
+    )
+    if scenario in {"denied", "mismatch"}:
+        with pytest.raises(ValueError, match="administrator|did not confirm"):
+            repository_setup.main()
+        assert writer.call_count == int(scenario == "mismatch")
+        return
+    repository_setup.main()
+    expected = []
+    if scenario == "apply":
+        expected.append(
+            ("PATCH", endpoint, {"has_discussions": True, "has_projects": True, "has_wiki": False})
+        )
+    if scenario in {"apply", "retry"}:
+        expected.append(("PUT", permissions, {"enabled": True}))
+    assert writes == expected
+    assert writer.call_count == (0 if scenario == "preview" else len(expected) + 8)
