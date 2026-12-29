@@ -20,11 +20,6 @@ jobs:
   build-release:
     name: Build Release Archive
     runs-on: ubuntu-latest
-    # job 级 permissions 会整体替换 workflow 级声明：contents:write 是发布
-    # GitHub Release 需要的，actions:write 只被下面的制品清理步骤用到。
-    permissions:
-      contents: write
-      actions: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -71,88 +66,28 @@ jobs:
             echo "Expected exactly one release archive, found ${#release_archives[@]}."
             exit 1
           fi
+          test -s "${release_archives[0]}" || { echo "::error::Release ZIP is empty"; exit 1; }
           echo "release_archive_path=${release_archives[0]}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload release artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: template-release-${{ github.run_id }}
-          path: ${{ steps.release_archive.outputs.release_archive_path }}
-          if-no-files-found: error
-          # 正式发布物已挂在 GitHub Releases（附件存储不计入 Actions
-          # 配额且永久保留），这份 artifact 只是工作流视图的重复副本，
-          # 短保留即可。retention-days 仅作 prune 步骤失败时的兜底。
-          retention-days: 7
-
-      - name: Prune old CI artifacts (keep latest 3 per prefix)
-        # 数量封顶：无论 CI 频率多高，同前缀制品只保留最新 3 份。
-        # 按天数保留在高频 CI 下仍会累积吃满账户存储配额，故上传后立即裁剪。
-        # 走 REST 而不是 gh：自建 runner 上没装 gh，而旧写法 `gh api ... | xargs -r`
-        # 在 `gh: command not found` 时依然以退出码 0 结束（xargs 收到空输入），
-        # 于是这一步长期表现为绿灯但一个制品都没删。
-        # 本步骤失败不阻断 CI 结论，但会打印 live/keep/deleted 计数，空转不再隐形。
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_PREFIXES: "template-release-,playwright-report-"
-          ARTIFACT_KEEP: "3"
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.request
-
-          BASE = "{}/repos/{}/actions/artifacts".format(
-              os.environ["GITHUB_API_URL"].rstrip("/"), os.environ["GITHUB_REPOSITORY"]
-          )
-          HEADERS = {
-              "Authorization": "Bearer " + os.environ["GH_TOKEN"],
-              "Accept": "application/vnd.github+json",
-              "User-Agent": "ci-artifact-prune",
-          }
-          KEEP = int(os.environ.get("ARTIFACT_KEEP", "3"))
-          PREFIXES = [p for p in os.environ.get("ARTIFACT_PREFIXES", "").split(",") if p]
-
-
-          def call(url, method="GET"):
-              request = urllib.request.Request(url, method=method, headers=HEADERS)
-              with urllib.request.urlopen(request) as response:
-                  return None if response.status == 204 else json.load(response)
-
-
-          live = []
-          page = 1
-          while True:
-              payload = call("{}?per_page=100&page={}".format(BASE, page))
-              batch = payload["artifacts"]
-              live += [a for a in batch if not a["expired"] and a["name"].startswith(tuple(PREFIXES))]
-              if len(batch) < 100 or page * 100 >= payload["total_count"]:
-                  break
-              page += 1
-
-          deleted = 0
-          for prefix in PREFIXES:
-              group = sorted(
-                  (a for a in live if a["name"].startswith(prefix)),
-                  key=lambda a: a["created_at"],
-                  reverse=True,
-              )
-              for stale in group[KEEP:]:
-                  try:
-                      call("{}/{}".format(BASE, stale["id"]), method="DELETE")
-                  except OSError as error:
-                      print("::warning::删除 {} (id={}) 失败: {}".format(stale["name"], stale["id"], error))
-                      continue
-                  deleted += 1
-                  print("pruned {} (id={})".format(stale["name"], stale["id"]))
-
-          print("prefixes={} live={} keep={} deleted={}".format(PREFIXES, len(live), KEEP, deleted))
-          PY
-
+      # 标签直接发布本次构建的 ZIP，正式附件缺失或上传失败必须阻断发布。
       - name: Publish GitHub release
-        if: ${{ github.event_name == 'push' }}
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ steps.release_archive.outputs.release_archive_path }}
+          fail_on_unmatched_files: true
           generate_release_notes: true
+
+      - name: Upload manual release archive
+        id: manual_archive
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: template-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.release_archive.outputs.release_archive_path }}
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Publish workflow summary
         run: |
@@ -165,5 +100,6 @@ jobs:
               echo "- GitHub Release: published"
             else
               echo "- GitHub Release: skipped for manual workflow dispatch"
+              echo "- Temporary ZIP upload: ${{ steps.manual_archive.outcome }}"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
