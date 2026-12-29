@@ -1736,3 +1736,8 @@ install-push-guard:
 [positional-arguments]
 github-labels *args:
     @uv run python scripts/shared/github/labels.py "$@"
+
+# 预览 GitHub 仓库设置与基础标签，显式传入 --apply 才写入
+[positional-arguments]
+github-init *args:
+    @uv run python -m scripts.shared.github.repository_setup "$@"

@@ -16,6 +16,10 @@
 | 沙箱 | 含运行时代码。按需要配置执行后端、镜像或外部服务凭据 | 待定 |
 | 对象存储 | 模板的 `project-capabilities/` 目录不随项目复制。需要时从模板单独引入并验证 | 待定 |
 
+## GitHub 协作设置
+
+绑定 GitHub 远端后，运行 `just github-init` 预览[仓库默认设置与标签](github-issues.md)。确认仓库名、Projects、Wiki 和分支清理策略后用 `just github-init --apply` 应用。每份克隆可另行[安装 main 推送保护](pr-merge.md)。
+
 ## 首次交付前
 
 1. 参照[配置指南](configuration.md)在本地填写 `DATABASE_URL`、`REDIS_URL` 和需要的凭据。清单只记录变量名。用 `just sync dev` 安装依赖，运行 `just run`。

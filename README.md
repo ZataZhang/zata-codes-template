@@ -141,6 +141,8 @@ just sync dev
 just run
 ```
 
+After connecting the new GitHub remote, preview [repository settings and labels](docs/guides/github-issues.md) with `just github-init`. Check the target and changes before running `just github-init --apply`.
+
 ## Configuration and Extension
 
 - Keep non-sensitive defaults in `config.toml`; put local environment variables and secrets in `.env.local`.

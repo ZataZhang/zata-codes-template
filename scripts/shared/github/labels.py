@@ -17,16 +17,22 @@ LABELS = {
 }
 
 
-def main() -> None:
-    """锁定当前仓库并按名称忽略大小写，只创建缺失的标签。"""
-    parser = argparse.ArgumentParser(prog="just github-labels", allow_abbrev=False)
-    parser.add_argument("--apply", action="store_true", help="Create missing labels")
-    options = parser.parse_args()
-    repository = subprocess.check_output(
+def current_repository() -> str:
+    """获取 GitHub CLI 当前选定的仓库全名。"""
+    return subprocess.check_output(
         ["gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"],
         encoding="utf-8",
         timeout=30,
     ).strip()
+
+
+def sync_labels(repository: str, *, apply: bool) -> None:
+    """按名称忽略大小写，预览或补齐仓库标签。
+
+    Args:
+        repository: 含所有者的仓库名。
+        apply: 是否创建缺失的标签。
+    """
     endpoint = f"repos/{repository}/labels"
     pages = json.loads(
         subprocess.check_output(
@@ -39,7 +45,7 @@ def main() -> None:
     missing = [name for name in LABELS if name.casefold() not in existing]
     print(f"{repository}: {len(missing)} missing labels", flush=True)
     for name in missing:
-        if options.apply:
+        if apply:
             subprocess.run(
                 [
                     "gh",
@@ -56,7 +62,15 @@ def main() -> None:
                 check=True,
                 timeout=30,
             )
-        print("Created" if options.apply else "Would create", name, flush=True)
+        print("Created" if apply else "Would create", name, flush=True)
+
+
+def main() -> None:
+    """锁定当前仓库并按名称忽略大小写，只创建缺失的标签。"""
+    parser = argparse.ArgumentParser(prog="just github-labels", allow_abbrev=False)
+    parser.add_argument("--apply", action="store_true", help="Create missing labels")
+    options = parser.parse_args()
+    sync_labels(current_repository(), apply=options.apply)
 
 
 if __name__ == "__main__":

@@ -141,6 +141,8 @@ just sync dev
 just run
 ```
 
+绑定新项目的 GitHub 远端后，运行 `just github-init` 预览[仓库设置与标签](docs/guides/github-issues.md)。核对目标与差异后运行 `just github-init --apply`。
+
 ## 配置与扩展
 
 - 非敏感默认值放在 `config.toml`；本地环境变量和密钥放在 `.env.local`。
