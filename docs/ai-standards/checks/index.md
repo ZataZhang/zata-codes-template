@@ -15,7 +15,7 @@
 | 项目复制、发布包裁剪、依赖排除 | [重构与行为保留](engineering/refactoring.md) | REFACTOR-003 产物独立运行 |
 | 正则拦截口语、关键词白名单、业务词或 Skill ID 硬编码分支 | [禁止硬编码意图与业务分支](engineering/intent-hardcoding.md) | HARDCODE-001 禁止正则穷举与业务硬编码 |
 | 多层配置、范围切换、继承与覆盖 | [配置读写范围](engineering/configuration-scope.md) | CONFIG-001 保存与回读隔离 |
-| 宿主 SDK、弹窗、iframe、WebView、Worker、测试替身、后台子进程与控制终端 | [运行环境能力差异](engineering/runtime.md) | RUNTIME-001 调用环境与替身能力、002 后台子进程 stdin 与控制终端隔离 |
+| 宿主 SDK、弹窗、iframe、WebView、Worker、测试替身、后台子进程与控制终端 | [运行环境能力差异](engineering/runtime.md) | RUNTIME-001 调用环境与替身能力、002 后台子进程 stdin 与控制终端隔离、003 超时回收与残留进程 |
 | 文件预览、编码、序列化、命令输出、网关或消息大小限制 | [跨层传输限制](reliability/transport.md) | TRANSPORT-001 编码后的传输完整性 |
 | 测试缓存共享、按路径选择 CI 测试、合并同平台任务与运行器排队 | [增量测试与专项覆盖](engineering/test-selection.md) | TEST-001 环境切换、002 专项覆盖与回退、003 运行器容量与环境隔离 |
 | 自托管 CI 排队、同机并发、服务容器占满磁盘 | [自托管 Runner 排队与资源隔离](engineering/self-hosted-runners.md) | RUNNER-001 等待与执行、002 并发隔离、003 临时卷回收 |

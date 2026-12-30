@@ -469,7 +469,7 @@ uv run pre-commit run --all-files
 
 ### `just test` 的超时兜底
 
-`just test` 通过 `uv run --no-sync python` 启动 `scripts/shared/just/with_timeout.py`，让依赖同步仍在 `just lint --full` 和 `uv run pytest` 的超时预算内。脚本在顶层命令超时或正常退出后都回收进程树。POSIX 上对独立进程组发送 SIGTERM，宽限期后用 SIGKILL。Windows 上在派生命令前加入 Job Object，关闭 Job 的最后一个句柄时由系统终止残留进程。
+`just test` 通过 `uv run --no-sync python` 启动 `scripts/shared/just/with_timeout.py`，让依赖同步仍在 `just lint --full` 和 `uv run pytest` 的超时预算内。脚本在顶层命令超时或正常退出后都回收进程树。POSIX 上对独立进程组发送 SIGTERM，超时清理时在宽限期内轮询并回收已退出的直接子进程。进程组清空即可返回，仍有后代存活时继续等待，宽限期结束后用 SIGKILL。Windows 上在派生命令前加入 Job Object，关闭 Job 的最后一个句柄时由系统终止残留进程。
 
 这么做是因为 `just test` 的真实死法不是跑得慢，而是**顶层进程退出后 lint / pytest 子树还活着**——曾出现手敲的三次 `just test` 在 14 小时后仍常驻内存，只杀顶层进程对这种情况完全无效。
 
