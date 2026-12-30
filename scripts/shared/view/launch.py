@@ -73,6 +73,8 @@ class LaunchRequest(NamedTuple):
         git_prefix (str): 目标目录在所属 Git 仓库中的相对路径前缀。
         no_fetch (bool): 是否跳过启动时的后台远端引用同步。
         commit (str | None): 只读查看的提交哈希，启动前展开为完整哈希。
+        interactive (bool): 是否显式启用 HTML 交互预览。
+        fullscreen (bool): 是否直接打开独立预览地址。
         explicit_diff (bool): 是否显式指定了改动视图。
     """
 
@@ -89,6 +91,8 @@ class LaunchRequest(NamedTuple):
     no_fetch: bool = False
     explicit_diff: bool = False
     commit: str | None = None
+    interactive: bool = False
+    fullscreen: bool = False
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -122,6 +126,13 @@ def _run_launch_request(launch_request: LaunchRequest) -> int:
         os.environ.pop(instance.GIT_PREFIX_ENVIRONMENT_VARIABLE, None)
         os.environ.pop(instance.RUNTIME_DIRECTORY_ENVIRONMENT_VARIABLE, None)
         repository_root = instance.resolve_repository_root()
+    if launch_request.interactive:
+        if not launch_request.requested_paths:
+            raise ViewerLaunchError("--interactive 需要一个 HTML 文件。")
+        document = repository_root / launch_request.requested_paths[0]
+        if document.suffix.lower() not in {".html", ".htm"} or not document.is_file():
+            raise ViewerLaunchError("--interactive 需要一个现有的 HTML 文件。")
+        launch_request = launch_request._replace(view=FILES_VIEW)
     if launch_request.commit is not None:
         if (
             launch_request.stop
@@ -237,7 +248,24 @@ def _parse_arguments(argv: list[str] | None) -> LaunchRequest:
         action="store_true",
         help="回收当前查看目标的常驻查看器实例，不打开界面",
     )
+    argument_parser.add_argument(
+        "--interactive", action="store_true", help="隔离运行可信 HTML 的脚本"
+    )
+    argument_parser.add_argument(
+        "--fullscreen", action="store_true", help="独立打开交互页面，隐藏查看器"
+    )
     parsed_arguments = argument_parser.parse_args(argument_values)
+    if parsed_arguments.fullscreen and not parsed_arguments.interactive:
+        argument_parser.error("--fullscreen 需要 --interactive")
+    if parsed_arguments.interactive and (
+        len(parsed_arguments.paths) != 1
+        or parsed_arguments.stop
+        or parsed_arguments.diff
+        or parsed_arguments.commit is not None
+    ):
+        argument_parser.error(
+            "--interactive 只接受一个 HTML 文件，不能与 --stop、--diff、--commit 同用"
+        )
     if parsed_arguments.stop and len(parsed_arguments.paths) > 1:
         argument_parser.error("--stop 最多接受一个目录")
     if not parsed_arguments.global_mode and len(parsed_arguments.paths) > 1:
@@ -259,6 +287,8 @@ def _parse_arguments(argv: list[str] | None) -> LaunchRequest:
         global_mode=parsed_arguments.global_mode,
         explicit_diff=parsed_arguments.diff,
         commit=parsed_arguments.commit,
+        interactive=parsed_arguments.interactive,
+        fullscreen=parsed_arguments.fullscreen,
     )
 
 
@@ -771,7 +801,38 @@ def _build_viewer_url(*, port: int, launch_request: LaunchRequest) -> str:
     query_fields.extend(
         ("path", requested_path) for requested_path in launch_request.requested_paths
     )
-    return f"http://{instance.LOOPBACK_HOST}:{port}/?{urlencode(query_fields)}"
+    viewer_url = f"http://{instance.LOOPBACK_HOST}:{port}/?{urlencode(query_fields)}"
+    if not launch_request.interactive:
+        return viewer_url
+    entry = _preview_entry(port, launch_request.requested_paths[0])
+    return entry if launch_request.fullscreen else f"{viewer_url}#interactive={entry}"
+
+
+def _preview_entry(port: int, path: str) -> str:
+    """向本机实例领取入口，旧实例不支持时给出恢复方法。"""
+    import http.client
+    import json
+
+    connection = http.client.HTTPConnection(
+        instance.LOOPBACK_HOST, port, timeout=_REQUEST_TIMEOUT_SECONDS
+    )
+    try:
+        connection.request(
+            "GET",
+            "/api/interactive?" + urlencode({"path": path}),
+            headers={"X-ZView-Preview": "interactive"},
+        )
+        response = connection.getresponse()
+        if response.status == 404:
+            raise ViewerLaunchError("当前实例不支持交互预览，请加 --no-reuse 重试。")
+        payload = json.loads(response.read())
+        if response.status != 200:
+            raise ViewerLaunchError(payload["error"])
+        return payload["url"]
+    except (OSError, http.client.HTTPException, KeyError, ValueError) as error:
+        raise ViewerLaunchError("无法获取交互预览入口。") from error
+    finally:
+        connection.close()
 
 
 def _open_viewer_in_browser(url: str, *, report: str, no_open: bool) -> int:
@@ -789,6 +850,10 @@ def _open_viewer_in_browser(url: str, *, report: str, no_open: bool) -> int:
     if not no_open:
         import projects
 
+        # 交互入口包含临时路径，不能经普通文件标签交接丢失模式或转发到其他项目。
+        if "#interactive=" in url or "/preview/" in url:
+            _hand_off_url_to_system_opener(url)
+            return 0
         accepted_request = projects.hand_off(url)
         if accepted_request:
             print("已有查看器标签页已接收请求。")

@@ -37,6 +37,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import file_edit
 import instance
+import interactive_preview
 import projects
 import rendering
 import workspace
@@ -131,8 +132,19 @@ class ViewerHTTPServer(ThreadingHTTPServer):
         self.configuration = configuration
         self._activity_lock = threading.Lock()
         self._last_request_monotonic = time.monotonic()
+        self.preview_lock = threading.Lock()
+        self.preview_server: interactive_preview.PreviewServer | None = None
         super().__init__((VIEWER_HOST, configuration.port), request_handler_class)
         self.tabs = projects.BrowserTabs()
+
+    def server_close(self) -> None:
+        """查看器退出时一并释放交互预览端口。"""
+        super().server_close()
+        with self.preview_lock:
+            if self.preview_server:
+                self.preview_server.shutdown()
+                self.preview_server.server_close()
+                self.preview_server = None
 
     @property
     def repository_root(self) -> Path:
@@ -245,6 +257,8 @@ class ViewerRequestHandler(BaseHTTPRequestHandler):
             self._serve_static_asset("index.html")
         elif route_path.startswith(_ASSET_ROUTE_PREFIX):
             self._serve_static_asset(route_path.removeprefix(_ASSET_ROUTE_PREFIX))
+        elif route_path == "/api/interactive":
+            self._interactive_entry(self._read_query_parameter(query_parameters, "path"))
         elif route_path == "/api/info":
             workspace_info = workspace.build_info_payload(
                 repository_root, git_available=self.server.git_available
@@ -633,6 +647,36 @@ class ViewerRequestHandler(BaseHTTPRequestHandler):
         """返回一个工作区读取结果。"""
         self._send_json_payload(workspace_payload.status_code, workspace_payload.payload)
 
+    def _interactive_entry(self, requested_path: str) -> None:
+        """仅接受查看器或本机启动器显式请求，普通导航不能发放入口。"""
+        if (
+            self.headers.get("Host") != f"{VIEWER_HOST}:{self.server.server_port}"
+            or self.headers.get("X-ZView-Preview") != "interactive"
+        ):
+            self._send_json_payload(403, {"error": "请从查看器启用交互预览。"})
+            return
+        document = workspace_read.resolve_repository_path(
+            self.server.repository_root, requested_path
+        )
+        if (
+            not document
+            or document.suffix.lower() not in {".html", ".htm"}
+            or document.name.startswith(".")
+            or not document.is_file()
+        ):
+            self._send_json_payload(400, {"error": "请选择目录内的 HTML 文件。"})
+            return
+        if document.stat().st_size > workspace.MAX_PREVIEW_BYTES:
+            self._send_json_payload(413, {"error": "HTML 超过交互预览大小上限。"})
+            return
+        with self.server.preview_lock:
+            if not self.server.preview_server:
+                self.server.preview_server = interactive_preview.PreviewServer(
+                    self.server.server_port, self.server.mark_request_served
+                )
+            entry = self.server.preview_server.entry(document)
+        self._send_json_payload(200, {"url": entry})
+
     def _serve_static_asset(self, asset_name: str) -> None:
         """按固定文件名白名单返回静态资源。
 
@@ -668,6 +712,7 @@ class ViewerRequestHandler(BaseHTTPRequestHandler):
                 "https://github.com https://avatars.githubusercontent.com; "
                 "font-src 'self' data:; "
                 "connect-src 'self'; worker-src 'self' blob:; object-src 'none'; "
+                f"frame-src 'self' http://{VIEWER_HOST}:*/preview/; "
                 "base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
             )
         self.send_header("Content-Length", str(len(asset_bytes)))
