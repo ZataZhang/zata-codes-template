@@ -49,6 +49,8 @@
   const HISTORY_COMMIT_SECTION = "history-commit";
   const SOURCE_MODE = "source";
   const PREVIEW_MODE = "preview";
+  const INTERACTIVE_MODE = "interactive";
+  let launchEntry = location.hash.startsWith("#interactive=") ? location.hash.slice("#interactive=".length) : "";
 
   /** 文件视图那棵目录树的标识；改动视图每段各有一棵，见 treeKeyForGroup。 */
   const FILES_TREE_KEY = FILES_VIEW;
@@ -118,6 +120,7 @@
     cancelFileEditButton: document.getElementById("cancel-file-edit"),
     previewSwitch: document.getElementById("preview-switch"),
     tabSource: document.getElementById("tab-source"),
+    tabInteractive: document.getElementById("tab-interactive"),
     tabPreview: document.getElementById("tab-preview"),
     openFileButton: document.getElementById("open-file"),
     fullDiffButton: document.getElementById("full-diff"),
@@ -2267,6 +2270,29 @@
     }
     renderPreviewControls(viewState.previewDescriptor);
     await renderLoadedFile();
+    if (launchEntry && !elements.tabInteractive.hidden) {
+      const expected = launchEntry;
+      launchEntry = "";
+      await activateInteractive(expected);
+    }
+  }
+
+  /** 只接受当前服务为当前文件签发的地址，切换文件后丢弃旧结果。 */
+  async function activateInteractive(expected = "") {
+    const file = viewState.loadedFile;
+    if (!file || viewState.renderMode === INTERACTIVE_MODE) return;
+    const previousMode = viewState.renderMode;
+    const response = await fetch("/api/interactive?path=" + encodeURIComponent(file.path), {
+      headers: { "X-ZView-Preview": "interactive" },
+    });
+    const entry = await response.json();
+    if (file !== viewState.loadedFile || previousMode !== viewState.renderMode || elements.previewSwitch.hidden) return;
+    if (!response.ok || (expected && expected !== entry.url)) {
+      elements.statusHint.textContent = entry.error || "交互入口已失效，请点击交互预览重试。";
+      return;
+    }
+    viewState.previewDescriptor.interactiveUrl = entry.url;
+    await setRenderMode(INTERACTIVE_MODE);
   }
 
   /**
@@ -2556,9 +2582,7 @@
   /**
    * 同步预览控件的可见性与选中态。
    *
-   * 两种能力各自对应一个控件：Markdown 给「源码 / 预览」开关，HTML 给「在新标签页
-   * 打开」。非 Markdown 文件不显示开关，非 HTML 文件不显示链接——一个点了没反应或
-   * 给出错误内容的控件比没有更糟。
+   * 仅 HTML 支持交互预览，独立打开链接随静态或交互模式切换。
    * @param {{mode: string, url?: string}|null} previewDescriptor 服务端给出的预览能力。
    */
   function renderPreviewControls(previewDescriptor) {
@@ -2567,14 +2591,20 @@
     elements.previewSwitch.hidden = isEditing || !["markdown", "external"].includes(previewMode);
     elements.tabSource.disabled = viewState.isTogglingMarkdownTask;
     elements.tabPreview.disabled = viewState.isTogglingMarkdownTask;
+    const html = previewMode === "external" && /\.html?$/i.test(viewState.loadedFile?.path || "");
+    const interactive = viewState.renderMode === INTERACTIVE_MODE;
+    elements.tabInteractive.hidden = !html;
+    elements.tabInteractive.setAttribute("aria-selected", String(interactive));
+    elements.tabPreview.textContent = html ? "静态预览" : "预览";
+    elements.openExternal.textContent = interactive ? "独立打开" : html ? "打开静态页" : "在新标签页打开";
     elements.openExternal.hidden = isEditing || previewMode !== "external";
     if (previewMode === "external") {
-      elements.openExternal.href = previewDescriptor.url;
+      elements.openExternal.href = interactive ? previewDescriptor.interactiveUrl : previewDescriptor.url;
     } else {
       elements.openExternal.removeAttribute("href");
     }
     const isPreview = viewState.renderMode === PREVIEW_MODE;
-    elements.tabSource.setAttribute("aria-selected", String(!isPreview));
+    elements.tabSource.setAttribute("aria-selected", String(!isPreview && !interactive));
     elements.tabPreview.setAttribute("aria-selected", String(isPreview));
   }
 
@@ -2585,7 +2615,8 @@
     const fileBody = viewState.loadedFile;
     elements.viewerMeta.textContent = `${fileBody.language} · ${fileBody.line_count} 行 · ${fileBody.size_label}`;
     renderFileEditControls();
-    if (viewState.renderMode === PREVIEW_MODE) {
+    const interactive = viewState.renderMode === INTERACTIVE_MODE;
+    if (interactive || viewState.renderMode === PREVIEW_MODE) {
       if (viewState.previewDescriptor?.mode === "external") {
         if (fileBody.path.toLowerCase().endsWith(".svg")) {
           renderImagePreview({ ...fileBody, url: viewState.previewDescriptor.url });
@@ -2595,10 +2626,10 @@
         const previewNode = document.createElement("iframe");
         previewNode.className = "document-preview";
         previewNode.title = fileBody.path;
-        previewNode.setAttribute("sandbox", "");
-        previewNode.src = viewState.previewDescriptor.url;
+        previewNode.setAttribute("sandbox", interactive ? "allow-scripts allow-popups allow-forms" : "");
+        previewNode.src = interactive ? viewState.previewDescriptor.interactiveUrl : viewState.previewDescriptor.url;
         elements.viewerBody.replaceChildren(previewNode);
-        elements.statusHint.textContent = "文件视图 · 隔离文档预览（脚本禁用）";
+        elements.statusHint.textContent = interactive ? "交互预览 · 脚本在独立来源运行" : "静态预览 · 脚本已禁用，可信 HTML 可切换到交互预览";
         return;
       }
       await renderMarkdownPreview();
@@ -2809,7 +2840,7 @@
 
   /**
    * 切换源码与预览。
-   * @param {"source"|"preview"} nextMode 目标模式。
+   * @param {"source"|"preview"|"interactive"} nextMode 目标模式。
    */
   async function setRenderMode(nextMode) {
     if (
@@ -3031,6 +3062,9 @@
   });
   elements.tabSource.addEventListener("click", () => {
     void setRenderMode(SOURCE_MODE);
+  });
+  elements.tabInteractive.addEventListener("click", () => {
+    void guardAgainstServiceExit(() => activateInteractive());
   });
   elements.tabPreview.addEventListener("click", () => {
     void setRenderMode(PREVIEW_MODE);
