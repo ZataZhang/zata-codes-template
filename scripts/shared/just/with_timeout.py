@@ -101,14 +101,20 @@ def group_alive(process_group_id: int) -> bool:
     return True
 
 
-def reap_group(process_group_id: int, grace_seconds: float, reason: str) -> None:
-    """Ensure a process group is empty, escalating SIGTERM to SIGKILL.
+def reap_group(
+    process_group_id: int,
+    grace_seconds: float,
+    reason: str,
+    *,
+    child: subprocess.Popen[bytes] | None = None,
+) -> None:
+    """回收进程组，宽限期结束后强制清理仍存活的成员。
 
     Args:
-        process_group_id: Process group to clear.
-        grace_seconds: Seconds to wait after SIGTERM before sending SIGKILL.
-        reason: Short Chinese phrase describing why the sweep runs; it is
-            prefixed to the log line.
+        process_group_id: 待清理的进程组 ID。
+        grace_seconds: 从发送 SIGTERM 到升级为 SIGKILL 的宽限秒数。
+        reason: 回收日志中的触发原因。
+        child: 超时时尚未回收的直接子进程。
     """
     if not SUPPORTS_PROCESS_GROUPS:
         return
@@ -126,6 +132,9 @@ def reap_group(process_group_id: int, grace_seconds: float, reason: str) -> None
 
     deadline = time.monotonic() + grace_seconds
     while time.monotonic() < deadline:
+        if child is not None:
+            # 回收已退出的组长，避免僵尸进程让整个组等满宽限期。
+            child.poll()
         if not group_alive(process_group_id):
             log(f"进程组 {process_group_id} 已在宽限期内退出。")
             return
@@ -204,7 +213,7 @@ def run(timeout_seconds: float, command: list[str], grace_seconds: float) -> int
     except subprocess.TimeoutExpired:
         timed_out = True
         log(f"命令超过 {timeout_seconds:g}s 未结束: {' '.join(command)}")
-        reap_group(child_group_id, grace_seconds, "超时")
+        reap_group(child_group_id, grace_seconds, "超时", child=child)
         try:
             exit_code = child.wait(timeout=grace_seconds)
         except subprocess.TimeoutExpired:
