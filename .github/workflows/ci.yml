@@ -20,9 +20,10 @@ on:
         description: Ubuntu runner for Playwright compatibility checks
         type: choice
         options:
+          - auto
           - ubuntu-26.04
           - ubuntu-24.04
-        default: ubuntu-26.04
+        default: auto
 
 permissions:
   contents: read
@@ -39,7 +40,7 @@ env:
 jobs:
   nightly-precheck:
     name: Nightly head_sha precheck
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -85,7 +86,7 @@ jobs:
 
   alembic-heads:
     name: Alembic heads
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -108,7 +109,7 @@ jobs:
     name: Frontend Build
     needs: [nightly-precheck, alembic-heads]
     if: ${{ needs.nightly-precheck.outputs.should_run == 'true' && needs.nightly-precheck.outputs.verified != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABELS || '["ubuntu-latest"]') }}
     # 异常挂起时自动失败，避免吃满默认 6 小时上限并烧掉托管分钟配额
     timeout-minutes: 15
     defaults:
@@ -174,7 +175,7 @@ jobs:
     name: Validate Template (${{ matrix.database }})
     needs: [nightly-precheck, alembic-heads]
     if: ${{ needs.nightly-precheck.outputs.should_run == 'true' && needs.nightly-precheck.outputs.verified != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 30
     # job 级 permissions 会整体替换 workflow 级声明，所以 contents:read 要重写。
     # actions:write 只被下面的制品清理步骤用到（删除制品的 REST 调用）。
@@ -186,9 +187,9 @@ jobs:
       matrix:
         include:
           - database: PostgreSQL
-            database_url: postgresql+psycopg2://postgres@localhost:5432/app_database
+            database_url: postgresql+psycopg2://postgres@127.0.0.1:5432/app_database
           - database: MySQL
-            database_url: mysql+pymysql://root:root@localhost:3306/app_database
+            database_url: mysql+pymysql://root:root@127.0.0.1:3306/app_database
     services:
       # 空镜像让 Actions 跳过另一种数据库。两条矩阵任务各自保留迁移和测试。
       postgres:
@@ -197,7 +198,7 @@ jobs:
           POSTGRES_DB: app_database
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
-          - 5432:5432
+          - 127.0.0.1:5432:5432/tcp
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
@@ -209,7 +210,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: app_database
         ports:
-          - 3306:3306
+          - 127.0.0.1:3306:3306/tcp
         options: >-
           --health-cmd "mysqladmin ping --silent -h 127.0.0.1 -uroot -proot"
           --health-interval 5s
@@ -449,8 +450,10 @@ jobs:
     name: Playwright E2E (no-auth)
     needs: [nightly-precheck, alembic-heads]
     if: ${{ needs.nightly-precheck.outputs.should_run == 'true' && needs.nightly-precheck.outputs.verified != 'true' }}
-    # 默认在 26.04 上验证，手动运行可选择 24.04 做兼容性对照。
-    runs-on: ${{ inputs.e2e_runner || 'ubuntu-26.04' }}
+    # 手动指定系统时优先使用托管镜像，自动模式继承浏览器或通用标签。
+    runs-on: >-
+      ${{ inputs.e2e_runner && inputs.e2e_runner != 'auto' && inputs.e2e_runner ||
+      fromJSON(vars.E2E_RUNNER_LABELS || vars.CI_RUNNER_LABELS || '["ubuntu-26.04"]') }}
     timeout-minutes: 20
     steps:
       - name: Checkout repository
@@ -568,7 +571,7 @@ jobs:
     # needs 中任一 job 失败时，其余未跑完的 job 会被标成 skipped；不加 always()
     # 时本告警 job 也会被跳过，Nightly 预检失败就不会开 Issue。
     if: ${{ always() && failure() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 5
     permissions:
       issues: write

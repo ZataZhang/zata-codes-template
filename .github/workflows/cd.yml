@@ -19,7 +19,7 @@ env:
 jobs:
   build-release:
     name: Build Release Archive
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RELEASE_RUNNER_LABELS || '["ubuntu-latest"]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
