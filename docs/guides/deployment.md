@@ -9,9 +9,27 @@
 - 执行测试：`just test`。
 - 构建文档：`uv run mkdocs build --strict`。
 
-## GitHub Actions 模板
+## GitHub Actions Runner 选择
 
-模板仓库内置两条 GitHub Actions 工作流，默认放在 `.github/workflows/`：
+新项目可在仓库 Settings → Secrets and variables → Actions → Variables 设置以下变量。
+值为非空 JSON 字符串数组，实例必须匹配全部标签。删除变量可恢复默认值。
+
+| 变量 | 未配置 | 示例 |
+| --- | --- | --- |
+| `CI_RUNNER_LABELS` | GitHub 托管 Ubuntu 最新版 | 组织共享 `["self-hosted","Linux","X64"]` |
+| `E2E_RUNNER_LABELS` | 继承 CI，均为空时使用 Ubuntu 26.04 | 专用 `["project-web"]` |
+| `RELEASE_RUNNER_LABELS` | GitHub 托管 Ubuntu 最新版 | 单独隔离的 `["project-release"]` |
+
+手动 CI 的 `e2e_runner` 选择 auto 时遵循上表，指定 Ubuntu 版本时使用对应托管镜像。
+发布与 PR 信息检查有写权限，发布独立选择，PR 信息检查始终使用托管机。
+组织共享实例需在 Runner 组中授权仓库。仅让可信代码进入常驻实例，
+有外部贡献的项目请使用托管或隔离的一次性实例。自托管环境需提供 Docker、gh、Chromium 系统库。
+PostgreSQL、MySQL 使用回环端口 5432、3306，预览使用 3000、5173。每台主机只安排一个实例，
+或将实例放入独立网络环境，避免端口冲突。用新 PR 核对各任务的 Runner 名称及测试结果。
+
+### 工作流
+
+模板仓库的 CI 和发布工作流，默认放在 `.github/workflows/`：
 
 1. `ci.yml`
    - 触发时机：`pull_request`、推送到 `main`、手动触发。
