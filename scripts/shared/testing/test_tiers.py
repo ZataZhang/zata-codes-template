@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-SELECTION_POLICY_VERSION = "ast-incremental-v4"
+SELECTION_POLICY_VERSION = "ast-incremental-v5"
 
 MODE_INCREMENTAL = "incremental"
 MODE_SKIP = "skip"
@@ -521,6 +521,8 @@ def _exemption_reason(
     """判断单路径是否属于明确免测 Python 的范围，返回空串表示非明确免测。"""
     if TEST_EXCLUDED_SUFFIX_PATTERN.search(relative_path):
         return "文档/图片/非代码后缀改动"
+    if re.fullmatch(r"docs/prototypes/(?:[^/]+\.html|prototype-registry\.js)", relative_path):
+        return "交互原型页面或注册表，由文档构建覆盖"
     if relative_path == "mkdocs.yml":
         if _is_mkdocs_nav_only_change(base_ref, repo_root):
             return "mkdocs.yml 仅修改顶层导航，由严格文档构建覆盖"
