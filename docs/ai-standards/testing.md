@@ -216,11 +216,18 @@ AST 依赖图规则：
 闭包/循环/删除/子目录 conftest 行为、免测/未知分类、基线补拉失败回退与 Nightly 去重；
 `tests/guards/shared/test_tier_recipes.py` 守护共享 recipe 参数与空选集行为。
 
-### 动态依赖与专项测试
+### 原型静态资源选测
 
-`docs/prototypes/` 直属的 HTML 页面和 `prototype-registry.js` 仅免 Python 测试。
-CI 仍执行严格文档构建。其他脚本、子目录 HTML 和目录外页面不享受此豁免。
-混合变更继续按其余文件选测，未知影响仍回退全量。构建通过不代表交互验收通过。
+`docs/prototypes/` 直属 HTML 和 `prototype-registry.js` 仅免 Python 测试。
+以下文件改动选中 `tests/guards/shared/test_prototype_assets.py`，与其他路径的测试取并集。
+
+- 公共资源 `assets/prototype.js`、`assets/prototype.css` 和 `assets/prototype-*.js`、`assets/prototype-*.css`。
+- 一级原型目录的 `index.html`，以及有此入口时同目录及其 `assets/` 直属的 JS、CSS。
+
+守卫检查页面中相对引用的本地脚本和样式表是否存在、资源是否非空。它不执行脚本，不替代交互验收。
+未覆盖的 JSX、构建脚本、资源删除和其他未知路径仍回退全量。混合改动不因包含原型而免测。
+
+### 动态依赖与专项测试
 
 根目录 `.gitignore` 的变更交给守卫测试，`tasks/evidence/<任务>/evidence.json` 关联证据守卫。
 仅处理现存普通文件，其他未知 JSON 和未覆盖的删除仍回退全量。

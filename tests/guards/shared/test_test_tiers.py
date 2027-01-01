@@ -783,3 +783,31 @@ def test_prototype_exemption_is_scoped(ast_repo: Path) -> None:
         fallback = tiers.classify_change_paths([*prototypes, unknown], repo_root=ast_repo)
         assert fallback.mode == tiers.MODE_FULL
         assert fallback.unknown_paths == (unknown,)
+
+
+def test_prototype_assets_require_guard_and_page(ast_repo: Path) -> None:
+    """原型资源必须有专项守卫，未知资源、失去入口和删除仍保守回退。"""
+    guard = "tests/guards/shared/test_prototype_assets.py"
+    page = "docs/prototypes/demo/index.html"
+    assets = [
+        "docs/prototypes/assets/prototype-registry.js",
+        "docs/prototypes/assets/prototype-chrome.css",
+        "docs/prototypes/demo/assets/chart.js",
+        "docs/prototypes/demo/style.css",
+    ]
+    _write_files(ast_repo, dict.fromkeys([page, *assets], "content"))
+    assert tiers.classify_change_paths([page, *assets], repo_root=ast_repo).mode == tiers.MODE_FULL
+    _write_files(ast_repo, {guard: "def test_assets(): pass"})
+    plan = tiers.classify_change_paths([page, *assets], repo_root=ast_repo)
+    assert plan.mode == tiers.MODE_INCREMENTAL
+    assert plan.test_paths == (guard,)
+    for unknown in ("demo/build.mjs", "demo/view.jsx", "assets/unknown.js", "demo/other.html"):
+        path = f"docs/prototypes/{unknown}"
+        _write_files(ast_repo, {path: "content"})
+        mixed = tiers.classify_change_paths([*assets, path], repo_root=ast_repo)
+        assert mixed.unknown_paths == (path,)
+        assert mixed.mode == tiers.MODE_FULL
+    (ast_repo / page).unlink()
+    assert tiers.classify_change_paths([assets[-1]], repo_root=ast_repo).mode == tiers.MODE_FULL
+    (ast_repo / assets[0]).unlink()
+    assert tiers.classify_change_paths([assets[0]], repo_root=ast_repo).mode == tiers.MODE_FULL
