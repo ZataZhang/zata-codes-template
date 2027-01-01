@@ -769,3 +769,17 @@ def test_evidence_and_ignore_require_existing_guards(tmp_path: Path) -> None:
         tiers.classify_change_paths(["tasks/evidence/x/config.json"], repo_root=tmp_path).mode
         == "full"
     )
+
+
+def test_prototype_exemption_is_scoped(ast_repo: Path) -> None:
+    """只豁免原型目录直属页面和注册表，混合变更保留其他路径的选测结果。"""
+    prototypes = ["docs/prototypes/demo.html", "docs/prototypes/prototype-registry.js"]
+    assert tiers.classify_change_paths(prototypes, repo_root=ast_repo).mode == tiers.MODE_SKIP
+    direct = "tests/unit/test_base_direct.py"
+    mixed = tiers.classify_change_paths([*prototypes, direct], repo_root=ast_repo)
+    assert mixed.mode == tiers.MODE_INCREMENTAL
+    assert mixed.test_paths == (direct,)
+    for unknown in ("docs/other.html", "docs/prototypes/assets/new.html", "docs/prototypes/hub.js"):
+        fallback = tiers.classify_change_paths([*prototypes, unknown], repo_root=ast_repo)
+        assert fallback.mode == tiers.MODE_FULL
+        assert fallback.unknown_paths == (unknown,)

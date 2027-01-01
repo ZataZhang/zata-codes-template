@@ -218,6 +218,10 @@ AST 依赖图规则：
 
 ### 动态依赖与专项测试
 
+`docs/prototypes/` 直属的 HTML 页面和 `prototype-registry.js` 仅免 Python 测试。
+CI 仍执行严格文档构建。其他脚本、子目录 HTML 和目录外页面不享受此豁免。
+混合变更继续按其余文件选测，未知影响仍回退全量。构建通过不代表交互验收通过。
+
 根目录 `.gitignore` 的变更交给守卫测试，`tasks/evidence/<任务>/evidence.json` 关联证据守卫。
 仅处理现存普通文件，其他未知 JSON 和未覆盖的删除仍回退全量。
 
